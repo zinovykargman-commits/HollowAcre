@@ -328,6 +328,9 @@ public sealed partial class Soundscape {
             break;
         case BehaviourState.Retch:
             Voiceline(i,"rattle",point,.776f,.768f,27);break;
+        case BehaviourState.Breakout:
+            Voiceline(i,"beastBreak",point,.801f,pitch*.936f,33);
+            nextRush[0]=clock+5.82f;break;
         case BehaviourState.Stun:
             Voiceline(i,"beastStun",point,.885f,pitch*.962f,28);break;
         case BehaviourState.Emerging:
@@ -336,7 +339,11 @@ public sealed partial class Soundscape {
             else if(strain!=1)Voiceline(i,"beastYoung",point,.56f,pitch,16);
             break;
         case BehaviourState.Falling:
-            mouths[i].Stop();break;
+            // Release the active call through MixVoice, avoiding a discontinuity
+            // when the last shot interrupts a loud sustained vocal.
+            mouthGain[i]=0;
+            if(i==0){projecting=false;queuedSniff=false;}
+            break;
         case BehaviourState.Contained:
             Voiceline(i,"beastCall1",point,.93f,.81f,35);break;
         }
@@ -360,7 +367,7 @@ public sealed partial class Soundscape {
             animal.transform.position=point;
             if(!mouth.isPlaying)level=MouthShape(animal)*.31f;
         }
-        if(state!=BehaviourState.Watch)specimen.Voice(level);
+        if(state!=BehaviourState.Watch&&state!=BehaviourState.Falling)specimen.Voice(level);
     }
     void MixVoice(float dt,bool resample,bool field){
         if(LastSight){
@@ -388,7 +395,7 @@ public sealed partial class Soundscape {
             float duck=speech.isPlaying?(i==0&&testing?.91f:.716f):1;
             float goal=mouthGain[i]*(covered[i]?leakage:1)*duck;
             Mix(source,LastSight?0:goal,dt,LastSight?36:18);
-            if(LastSight&&source.volume<.004f)source.Stop();
+            if((LastSight||mouthGain[i]<=0)&&source.volume<.004f)source.Stop();
             float peak=MouthShape(source);
             voicePeak[i]=Mathf.Lerp(voicePeak[i],peak,Damp(peak>voicePeak[i]?39:13,dt));
         }

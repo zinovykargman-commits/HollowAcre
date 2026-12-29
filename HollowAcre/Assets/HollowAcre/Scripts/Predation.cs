@@ -285,10 +285,10 @@ public partial class Simulation {
     }
     void Hatching(int i,Clutch egg,Creature animal){
         var w=state;
-        animal.pos=egg.spot;animal.hp=49+3*w.Count;
+        animal.pos=egg.spot;animal.hp=Mission.BroodLife;
         animal.yaw=180-i*73;animal.gaze=Plan.Arrival+up*1.04f;
         broodInquiry[i+1]=broodEar[i+1]=0;broodSignal[i+1]=w.time;
-        if(egg.strain==2&&!w.trapped&&w.lure==0){
+        if(egg.strain==2&&!w.trapped&&!w.AdultDown&&w.lure==0){
             // The loud hatch is a signal from the nest. It gives the adult
             // that position, never the player's position.
             var a=w.beings[0];

@@ -79,7 +79,9 @@ public sealed class ShiftRadio {
                 covered=(ear-to).sqrMagnitude>2.25f&&Physics.Linecast(ear,to,Walls);
             }
             mask.cutoffFrequency=Lerp(mask.cutoffFrequency,covered?1226:13672,Damp(14,dt));
-            voice.volume=Lerp(voice.volume,covered?.446f:talker<0?.864f:.739f,Damp(14,dt));
+            bool silence=talker>=0&&w.Waiting(talker);
+            voice.volume=Lerp(voice.volume,silence?0:covered?.446f:talker<0?.864f:.739f,Damp(silence?32:14,dt));
+            if(silence&&voice.volume<.016f){voice.Stop();left=0;words="";talker=-1;}
         }
         for(int j=0;j<2;j++)if((w.aided&(1<<j))!=0&&helped[j]<0)helped[j]=w.time;
         if(left>-.43f||w.pumps!=3)return;
@@ -97,6 +99,9 @@ public sealed class ShiftRadio {
                 if((said[j]&2)==0&&d<3.83f&&w.time-called[j]>7.86f&&w.firstAid[j]<.117f&&Play(j,1,mouth,w.time))return;
                 continue;
             }
+            // A silent hand signal suspends the worker's side of the exchange.
+            // A mimic in a nearby pipe is still free to answer.
+            if(w.Waiting(j))continue;
             float since=w.time-helped[j];
             if((said[j]&4)==0&&since<4.63f&&d<6.5f&&Play(j,2,mouth,w.time))return;
             if((said[j]&8)==0&&since>8.34f&&d<4.88f&&w.evac[j].z> -12.8f&&Play(j,3,mouth,w.time))return;

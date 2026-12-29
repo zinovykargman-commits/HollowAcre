@@ -80,7 +80,8 @@ public sealed class SurgeonPack {
     static void Place(Mission w,int n,int gate,bool listen){
         var a=w.beings[n];var p=ports[gate];
         a.pos=p.start;a.yaw=p.yaw;a.gaze=p.land;a.victim=-2-gate;
-        a.hp=(n==0?58:n==1?43:52)+(w.blackout?6:0)+Max(0,w.Count-1)*4;
+        // Threat comes from the hunt, not extra health in larger crews.
+        a.hp=2;
         a.speed=a.flinch=a.hitSide=a.hitHeight=0;
         if(gate>=5){
             a.victim=-1;a.gaze=a.pos+Quaternion.Euler(0,a.yaw,0)*Z*(gate==7?.335f:2);
@@ -304,6 +305,31 @@ public sealed class SurgeonPack {
         }
         bool fresh=w.noiseUntil>w.time&&Abs(memory.heard-w.noiseUntil)>.001f;
         if(fresh)memory.heard=w.noiseUntil;
+        // A pressure dump masks distant footsteps and draws the hunters
+        // toward its strainer. A gunshot, light in the eyes, an injury or
+        // a close target beats it. Never cancel a claw stroke already begun.
+        bool shot=w.time-w.lastGunfire<1.83f&&w.noiseUntil>w.time+4.51f;
+        if(!shock&&!shot){
+            float nearest=w.blackout?16.6f:20.35f;
+            int line=-1;
+            for(int k=0;k<2;k++)if(w.Venting(k)){
+                float d=GroundDistance(f.pos,LowWater.ReliefDrain(k));
+                if(d<nearest){nearest=d;line=k;}
+            }
+            if(line>=0){
+                bool committed=false;
+                if(choice>=0){
+                    var close=players[choice];var beam=eye-close.head;
+                    committed=GroundDistance(close.root,f.pos)<3.82f||
+                        direct&&(close.flags&Suit.Torch)!=0&&Vector3.Dot(close.headRot*Z,beam.normalized)>.83f;
+                }
+                if(!committed){
+                    memory.direct=false;memory.lastSeen=w.time;memory.target=-1;
+                    f.victim=-1;f.gaze=memory.remembered=LowWater.ReliefDrain(line);
+                    return;
+                }
+            }
+        }
         if(choice>=0){
             var player=players[choice];
             memory.lastSeen=w.time;memory.direct=direct;
@@ -595,7 +621,7 @@ public sealed class SurgeonPack {
         if(f.state==BehaviourState.Falling){
             f.speed=0;
             f.pos.y=Max(0,f.pos.y-dt*(f.age*10.84f+.04f));
-            if(f.age>(lone?9.6f:6.55f)){f.Enter(BehaviourState.Inactive);m.Reset();}
+            if(f.age>3.24f){f.Enter(BehaviourState.Inactive);m.Reset();}
             return;
         }
         if(Rising(f)){Emerge(w,team,f,m,dt,alarm);return;}
@@ -706,6 +732,10 @@ public sealed class SurgeonPack {
             }
             if(Conceal(w,f,m,i,grid,dt,hit))return;
             if(Display(w,team,f,m,i,gap,hit))return;
+            if(!m.direct&&gap<.87f&&f.victim<0&&
+                ((w.Venting(0)&&GroundDistance(f.gaze,LowWater.ReliefDrain(0))<.1f)||(w.Venting(1)&&GroundDistance(f.gaze,LowWater.ReliefDrain(1))<.1f))){
+                f.speed=0;EnterWalk(f,BehaviourState.Listen);Face(f,f.gaze,dt*179);return;
+            }
             if(!m.direct&&gap<.831f&&memory>.48f){
                 m.lastSeen=-100;f.victim=-1;f.speed=0;f.Enter(BehaviourState.Listen);return;
             }
@@ -854,15 +884,16 @@ public sealed class SurgeonPack {
         var pose=SurgeonPose.Get(f,target);
         var local=Quaternion.Inverse(pose.carapace)*(point-pose.center);
         f.hitSide=Clamp(local.x*2.83f,-1,1);f.hitHeight=local.y;
-        f.hp-=(gun==1?24.2f:18.65f)*(vital?2.36f:1);
+        f.hp=vital?0:Max(0,Min(2,f.hp)-1);
         f.flinch=Min(1,f.flinch+.65f);
         if(f.hp<=0){
-            // The first death frame keeps the animal attached at its current
-            // orientation. The server then drops it under gravity.
+            // Once dead there is no visual target. Keep the entry wound on
+            // the existing wire vector so peers agree where the impulse hit.
+            f.gaze=point;
             if(Rising(f))f.hitHeight=SurgeonPose.Mount(f);
             else if(f.victim< -1)f.victim=-1;
             f.speed=0;f.Enter(BehaviourState.Falling);w.kills[slot]++;
-        }else if(!Rising(f)&&f.state!=BehaviourState.Strike&&vital)f.Enter(BehaviourState.Stun);
+        }
         return target;
     }
 }

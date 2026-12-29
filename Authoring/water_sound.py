@@ -12,7 +12,8 @@ mixdir=base/'qa'/sys.argv[2] if len(sys.argv)>2 else take
 w,h,fps,count,sr,nch,ns=map(int,(mixdir/'station.info').read_text().split())
 n=round(sr*count/fps)
 assert nch==2 and ns>0 and abs(ns/nch-n)<2048
-assert (take/'station.rgb').stat().st_size==w*h*3*count
+stream=take/'station.video.mp4'
+if not stream.is_file():assert (take/'station.rgb').stat().st_size==w*h*3*count
 pcm=np.fromfile(mixdir/'station.pcm',dtype='<f4')
 assert pcm.size==ns and np.isfinite(pcm).all()
 stereo=pcm.reshape((-1,nch))
@@ -37,7 +38,10 @@ sf.write(take/'Spillway.wav',mix,sr,subtype='PCM_16')
 print('Low Water',count/fps,'s, rms',round(float(np.sqrt((mix**2).mean())),4),'peak',round(float(np.abs(mix).max()),4))
 ff=get_ffmpeg_exe()
 dest=take/'HollowAcre-LowWater.mp4'
-subprocess.run([ff,'-loglevel','error','-y','-f','rawvideo','-video_size',f'{w}x{h}','-framerate',str(fps),'-pixel_format','rgb24','-i',str(take/'station.rgb'),
+if stream.is_file():
+    subprocess.run([ff,'-v','error','-y','-i',str(stream),'-i',str(take/'Spillway.wav'),'-c:v','copy','-c:a','aac','-b:a','196k','-movflags','+faststart','-metadata','title=Hollow Acre | Low Water | In-engine preview',str(dest)],check=True)
+else:
+    subprocess.run([ff,'-loglevel','error','-y','-f','rawvideo','-video_size',f'{w}x{h}','-framerate',str(fps),'-pixel_format','rgb24','-i',str(take/'station.rgb'),
     '-i',str(take/'Spillway.wav'),'-vf','vflip,fade=t=in:st=0:d=0.148,fade=t=out:st=25.59:d=0.119,scale=in_range=full:out_range=tv:out_color_matrix=bt709,format=yuv420p',
     '-c:v','libx264','-preset','veryfast','-crf','17','-threads','6','-pix_fmt','yuv420p','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709',
     '-c:a','aac','-b:a','196k','-movflags','+faststart','-metadata','title=Hollow Acre | Low Water | In-engine preview',str(dest)],check=True)

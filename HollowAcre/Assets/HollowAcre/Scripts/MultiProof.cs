@@ -30,11 +30,25 @@ public partial class Operation {
     }
     // Keep the real room and input loop alive across a second deployment.
     // Same people and sockets, different objectives, gear and briefing.
+    // Mirror a human letting go of X as they move to another switch.
+    // One continuous press intentionally remains attached to its first use.
+    void ReleaseBetweenTargets(){
+        if(!pilot.l.first||xIntent<0)return;
+        if(!Tasks.Available(xIntent,world,Slot)||!Tasks.Reach(Tasks.Spot(xIntent,world,team),pilot.p,xIntent))
+            pilot.l.first=false;
+    }
+    void FarmFinish(int member){
+        if(world.AdultDown){
+            var remains=world.beings[0].pos;
+            Position(remains+Quaternion.Euler(0,73*member,0)*Z*.917f,remains+Y*.584f);
+        }else Position(Plan.Switch+new Vector3(-1.139f*member,0,-1.14f),Plan.Trap+Y*1.6f);
+    }
     IEnumerator SecondSite(bool wasDeep){
         int number=world.run,mask=world.present;
         int member=Mission.Bits(mask&((1<<Slot)-1));
         bool deep=!wasDeep,hard=!world.blackout;
         bool launched=false,briefed=false,onsite=false,pressed=false,ended=false,ack=false;
+        float trace=0;
         float start=Time.realtimeSinceStartup,phase=start,arrived=-1;
         Check(net.PlayerCount==3&&net.AllReady&&world.phase==Phase.Station,"squad holds after first deployment");
         pilot.l.first=pilot.r.first=false;
@@ -89,12 +103,17 @@ public partial class Operation {
                     Vector3 p=Plan.Stations[use],radial=Quaternion.Euler(0,world.blackout?58*(member-1):0,0)*Art.Flat(p).normalized;
                     Position(p-radial*1.18f,p);pilot.l.first=!world.Cold(use);
                 }else if(!world.trapped){
-                    Position(Plan.Switch+new Vector3(-1.139f*member,0,-1.14f),Plan.Trap+Y*1.6f);
+                    FarmFinish(member);
                     pilot.l.first=Leader;
                 }else{
                     Position(Plan.Truck+X*(1.295f+.934f*member),Plan.Truck);pilot.l.first=Leader;
                 }
                 if(gun.inHand)AutoArm();
+                ReleaseBetweenTargets();
+                if(now>=trace){
+                    trace=now+3;
+                    Debug.Log($"HA_ROTATE_STEP age={world.time:F1} mask={world.ice} at={pilot.floor} previous={lastTask} intent={xIntent} focus={focus} gate={world.gate:F2} adult={world.beings[0].state} hp={world.health[Slot]}");
+                }
             }else if(world.Complete){
                 pilot.l.first=false;
                 if(!ended){
@@ -429,8 +448,7 @@ public partial class Operation {
                         if(world.Cold(use)&&!frozen){frozen=true;Cap("cold",true);}
                     }else if(!world.trapped){
                         if(!frozen){frozen=true;Cap("cold",true);}
-                        var v=Plan.Switch+new Vector3(-1.139f*(Leader?0:Slot),0,-1.14f);
-                        Position(v,Plan.Trap+Y*1.6f);if(world.blackout)AutoArm();
+                        FarmFinish(Leader?0:Slot);if(world.blackout)AutoArm();
                         pilot.l.first=Leader;
                         if(world.lure==1&&old!="lure"){
                             old="lure";Cap("lead",true);
@@ -439,6 +457,7 @@ public partial class Operation {
                         Vector3 d=Plan.Truck+X*(1.295f+.934f*(Slot-(migration?1:0)));
                         Position(d,Plan.Truck);pilot.l.first=Leader;if(world.blackout)AutoArm();
                     }
+                    ReleaseBetweenTargets();
                 }else if(world.Complete){
                     pilot.l.first=false;
                     if(!success){

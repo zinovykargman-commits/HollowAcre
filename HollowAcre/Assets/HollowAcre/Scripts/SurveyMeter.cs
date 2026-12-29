@@ -78,6 +78,11 @@ public sealed class SurveyMeter {
         if(Mission.InsidePen(p,-.61f))return "PEN";
         return p.z>10?"NORTH YARD":"SOUTH YARD";
     }
+    internal static float WarningBeat(float left){
+        if(left<=0||left>=2)return 0;
+        float pulse=Mathf.Sin(Mathf.PI*left);
+        return pulse*pulse;
+    }
     public void Update(Mission w,PlayerPose[] team,int id){
         verts.Clear();cols.Clear();tris.Clear();
         Building(w.deep);
@@ -85,11 +90,16 @@ public sealed class SurveyMeter {
             for(int k=0;k<2;k++){
                 Marker(LowWater.Pumps[k],w.Cold(k)?Mint:Amber,2.55f);
                 int bit=1<<k;
-                if(w.pumps==3&&(w.boarded&bit)==0)Marker(w.evac[k],(w.aided&bit)!=0?Mint:Amber,2.5f);
+                if(w.pumps==3&&(w.boarded&bit)==0){
+                    bool holding=w.Waiting(k);
+                    float size=holding?3.11f:2.5f;
+                    if(holding)size+=1.823f*WarningBeat(w.quietUntil[k]-w.time);
+                    Marker(w.evac[k],holding?Amber:(w.aided&bit)!=0?Mint:Amber,size);
+                }
             }
         }else{
             for(int k=0;k<3;k++)Marker(Plan.Stations[k],w.Cold(k)?Mint:Amber);
-            if(w.ice==7&&!w.trapped)Marker(Plan.Switch,Amber);
+            if(w.ice==7&&!w.trapped)Marker(w.AdultDown?w.beings[0].pos:Plan.Switch,Amber);
         }
         if(w.deep?w.aided!=0:w.trapped)Marker(Plan.Truck,Amber);
         for(int k=0;k<4;k++)if(k!=id&&w.Here(k)&&Mathf.Abs(team[k].root.z)<32)

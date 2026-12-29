@@ -84,7 +84,9 @@ internal struct SurgeonPose {
     }
     internal static float Mount(Creature f){
         bool pipe=f.victim==-2;
-        if(f.state==BehaviourState.Falling)return f.hitHeight*(1-Ease(.036f,.586f,f.age));
+        // Dead snapshots can arrive without the preceding mounted pose.
+        // Preserve that last support orientation only while above the slab.
+        if(f.state==BehaviourState.Falling)return f.pos.y>.38f?f.hitHeight:0;
         if(f.state==BehaviourState.Lured)return pipe?180:90;
         return pipe?180*(1-Ease(1.22f,1.877f,f.age)):90*(1-Ease(.776f,1.255f,f.age));
     }
@@ -106,7 +108,7 @@ internal struct SurgeonPose {
     }
     internal Vector3 origin,center;
     internal Quaternion plane,carapace;
-    internal float scale,coil,jump,cut,recovery,fall,shock,pitch,arrival,open,feed,gnaw;
+    internal float scale,coil,jump,cut,recovery,shock,pitch,arrival,open,feed,gnaw;
     internal float display,clap,dart,low;
     internal int id;
     internal struct Arm {
@@ -120,7 +122,7 @@ internal struct SurgeonPose {
         float r=s;
         bool major=s>0;
         var guard=major?right:left;
-        float sweep=r*(1.65f+coil*22.5f+open*4.3f-jump*4.2f-cut*8f+9*recovery+9.5f*fall+feed*(8.31f-gnaw*5));
+        float sweep=r*(1.65f+coil*22.5f+open*4.3f-jump*4.2f-cut*8f+9*recovery+feed*(8.31f-gnaw*5));
         float raise=(major?1:0)*2.8f+coil*26+open*6.4f+jump*5.8f+cut*10.2f-13.2f*recovery+shock*16.1f+feed*(16.3f+gnaw*(major?7.18f:-6.77f));
         // A threat display fans the cutting arm alone. The other chela
         // folds against the mouth before the sidestep, never a second leap.
@@ -128,12 +130,11 @@ internal struct SurgeonPose {
         raise+=display*(major?30.3f:3.2f)-clap*(major?17f:2f)+dart*6.3f;
         sweep+=low*(major?17.3f:9.4f)-cut*low*24;
         raise+=low*(major?-12f:6.5f);
-        float sag=fall*(major?85:76);
         var a=new Arm();
-        a.upper=carapace*Quaternion.Euler(-raise*.54f+sag*.23f,sweep*.87f,r*(raise*.46f+sag*.12f));
-        a.fore=carapace*Quaternion.Euler(-raise*.95f+sag*.56f,r*(-13*cut+1.22f)+sweep*.58f,r*(raise*.36f+sag*.32f));
-        a.palm=carapace*Quaternion.Euler(-raise*.47f+sag*.39f,r*(7.9f*cut+5.1f*coil)+sweep*.624f,r*(-3.4f+raise*.35f+sag*.43f));
-        float gape=21*coil+20.6f*open+13.2f*jump-38*cut-12*recovery-22.6f*fall+feed*(18.5f*gnaw-7.82f);
+        a.upper=carapace*Quaternion.Euler(-raise*.54f,sweep*.87f,r*raise*.46f);
+        a.fore=carapace*Quaternion.Euler(-raise*.95f,r*(-13*cut+1.22f)+sweep*.58f,r*raise*.36f);
+        a.palm=carapace*Quaternion.Euler(-raise*.47f,r*(7.9f*cut+5.1f*coil)+sweep*.624f,r*(-3.4f+raise*.35f));
+        float gape=21*coil+20.6f*open+13.2f*jump-38*cut-12*recovery+feed*(18.5f*gnaw-7.82f);
         gape+=display*(major?28.4f:8.6f)-clap*(major?41.3f:10f)-dart*14.5f;
         a.blade=a.palm*Quaternion.Euler(-.284f*gape,0,-r*gape*.8f);
         var h=new Vector3(r*.19f,.275f,.141f);
@@ -180,8 +181,7 @@ internal struct SurgeonPose {
         p.low=LowCut(f,index)?(active?1-Ease(.247f,JumpTime,t):p.coil):0;
         p.cut=active?Ease(.113f,.218f,t)*(1-Ease(.26f,.403f,t)):0;
         p.recovery=act==BehaviourState.Recover?Landing(t):0;
-        p.fall=act==BehaviourState.Falling?Ease(.036f,.586f,t):0;
-        p.shock=f.flinch;
+        p.shock=act==BehaviourState.Falling?0:f.flinch;
         p.feed=act==BehaviourState.Retch?(f.victim==-1?1:1-Ease(.021f,.251f,t)):0;
         p.gnaw=Sin(5.3f*t+index)*.71f+Sin(17.35f*t)*.276f;
         p.open=still?(Ease(.23f,.667f,t)-Ease(.755f,1.193f,t))*.93f:0;
@@ -201,18 +201,16 @@ internal struct SurgeonPose {
         p.arrival=act==BehaviourState.Emerging&&f.victim==-2?Landing(t-1.902f):0;
         float lift=p.jump*Lerp(Clamp((f.gaze.y-.35f)*.39f,.255f,.592f),.141f,p.low);
         float walk=run*(.006f*Sin(f.age*18f+.47f*index)-.011f);
-        float h=.323f-.096f*p.coil-.052f*p.recovery-.045f*p.shock-.074f*p.arrival-.157f*p.fall+.141f*Sin(PI*p.fall)+walk-p.feed*(.044f+.011f*p.gnaw);
+        float h=.323f-.096f*p.coil-.052f*p.recovery-.045f*p.shock-.074f*p.arrival+walk-p.feed*(.044f+.011f*p.gnaw);
         h-=.048f*p.display+.039f*p.dart;
         p.center=p.origin+p.plane*(Up*(h*p.scale+lift)+Forward*((.059f*p.jump-.058f*p.coil)*p.scale));
         p.pitch=p.coil*(-9.8f)-p.jump*12.8f+7.1f*p.cut+7*p.recovery+10*p.shock-8*p.open+p.feed*(10.264f+3.31f*p.gnaw);
         p.pitch+=-6.8f*p.display+4.13f*p.clap-3.2f*p.dart+7.44f*p.low;
-        bool dropped=act==BehaviourState.Falling&&f.victim<=-2;
-        float roll=(dropped&&f.victim==-2?1:index%2==1?-1:1)*(3.6f*p.coil+4.9f*p.jump+176*p.fall)-9*f.hitSide*p.shock;
-        if(dropped)roll+=21*Sin(p.fall*PI);
+        float roll=(index%2==1?-1:1)*(3.6f*p.coil+4.9f*p.jump)-9*f.hitSide*p.shock;
         roll+=p.feed*(3.79f*p.gnaw)+p.display*8.1f-4*p.clap-4.5f*p.low;
         float twist=1.6f*run*Sin(15*t)-7*f.hitSide*p.shock;
         twist+=p.low*(12.24f-22.3f*p.cut)-5.51f*p.display+3.76f*p.clap;
-        p.carapace=p.plane*Quaternion.Euler(p.pitch+8*p.fall,twist,roll);
+        p.carapace=p.plane*Quaternion.Euler(p.pitch,twist,roll);
         if(physical&&act!=BehaviourState.Lured&&act!=BehaviourState.Emerging&&act!=BehaviourState.Falling)p.Clearances();
         return p;
     }

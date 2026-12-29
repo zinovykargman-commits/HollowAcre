@@ -42,18 +42,20 @@ public sealed class Signals {
     }
     float until,wait,endWait;
     int priority=-1,cold,near=-1,count,spoke,down,triggered,shellHeard,shellChill;
-    readonly float[] nextPulse=new float[3];
-    bool sealedUp,atGate,ended;
+    readonly float[] nextPulse=new float[3],iceQuietUntil=new float[3];
+    readonly int[] shellStage=new int[3];
+    readonly bool[] frostHeard=new bool[3];
+    bool sealedUp,atGate,ended,dead;
     Soundscape sound;
     public Signals(Soundscape audio){sound=audio;}
     public void Reset(Mission w){
         aloneFor=0;replyAfter=-1;clacking=false;alone=false;
-        until=wait=endWait=0;priority=-1;subtitle="";cold=w.Frozen;sealedUp=w.trapped;
+        until=wait=endWait=0;priority=-1;subtitle="";cold=w.Frozen;sealedUp=w.trapped;dead=w.AdultDown;
         triggered=spoke=down=0;near=-1;count=0;atGate=ended=false;sound.QuietVoice();
         if(w.phase==Phase.Field){
             sound.BeginHunt();
             shellHeard=shellChill=0;
-            for(int i=0;i<3;i++)nextPulse[i]=0;
+            for(int i=0;i<3;i++){nextPulse[i]=iceQuietUntil[i]=0;shellStage[i]=0;frostHeard[i]=false;}
         }
     }
     void Line(int idx,int rank,Vector3 origin=default,bool phantom=false){
@@ -64,6 +66,24 @@ public sealed class Signals {
         clacking=phantom;echo=origin;
         until=sound.Say(phantom?"mimic"+idx:"radio"+idx,!phantom,origin,phantom?.968f:1);
         subtitle=until>0?(phantom?"[ ? ]   ":"")+ (phantom?other[idx]:radio[idx]):"";
+    }
+    void LooseSounds(Mission w,Vector3 eye){
+        for(int i=0;i<3;i++){
+            var egg=w.eggs[i];
+            if(!egg.live){shellStage[i]=0;frostHeard[i]=false;continue;}
+            int stage=EggHandoff.TapStage(egg.left);
+            bool cold=egg.frost>.028f;
+            if(GroundDistance(eye,egg.spot)<9.12f){
+                var origin=egg.spot+Vector3.up*.24f;
+                if(!cold&&stage>shellStage[i])
+                    sound.Play("beastStep"+(3+((i+stage)&1)),origin,.26f+.112f*stage,1.39f+.103f*stage,10);
+                if(cold&&!frostHeard[i]&&w.time>iceQuietUntil[i]){
+                    sound.Play("steam",origin,.292f,1.48f,7.72f);
+                    iceQuietUntil[i]=w.time+2.17f;
+                }
+            }
+            shellStage[i]=stage;frostHeard[i]=cold;
+        }
     }
     void ListenToNests(Mission w,Vector3 eye){
         for(int i=0;i<3;i++){
@@ -117,13 +137,18 @@ public sealed class Signals {
             if(!ended){Line(w.phase==Phase.Success?6:7,9);ended=true;}
             return;
         }
-        if(w.time>1.67f&&w.time<4.6f)Line(0,0);
-        if(w.Frozen>cold){cold=w.Frozen;Line(cold,3);}
+        LooseSounds(w,eye);
+        if(w.AdultDown&&!dead){
+            dead=true;
+            if(!human||priority<6){sound.QuietVoice();subtitle="";until=0;priority=-1;}
+        }
+        if(!dead&&w.time>1.67f&&w.time<4.6f)Line(0,0);
+        if(w.Frozen>cold){cold=w.Frozen;if(!dead||cold<3)Line(cold,3);}
         if(w.lure>0&&w.Inside&&!atGate&&!w.trapped){atGate=true;Line(4,5);}
-        if(w.trapped&&!sealedUp){sealedUp=true;Line(5,6);}
+        if(!dead&&w.trapped&&!sealedUp){sealedUp=true;Line(5,6);}
         int mask=0;for(int k=0;k<4;k++)if(k!=slot&&w.Here(k)&&w.health[k]<=0)mask|=1<<k;
         if((mask&~down)!=0)Line(8,5);down=mask;
-        if(w.trapped||w.health[slot]<=0)return;
+        if(dead||w.trapped||w.health[slot]<=0)return;
         var a=w.beings[0];
         if(w.ice==7){
             Vector3 sw=Plan.Switch-eye;

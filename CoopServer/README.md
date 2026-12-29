@@ -1,6 +1,6 @@
 # Hollow Acre • PC server 1.3.0
 
-Use the 1.3.0 APK on every headset and this server on the host PC. Earlier builds cannot share the pump, escort and manual door states. If the room asks for an update, replace the old server folder and update each player before joining.
+Use the 1.3.1 APK on every headset. The 1.3.0 Windows server supports this release. Keep everyone on the same APK so their pump, creature and escort states agree. If the PC runs an older server, extract the full server ZIP to a fresh folder before joining.
 
 Host one room for up to four headsets from a Windows 10 or 11 PC. The PC adds no player slot. Keep the dashboard open while you play. You can minimize it.
 

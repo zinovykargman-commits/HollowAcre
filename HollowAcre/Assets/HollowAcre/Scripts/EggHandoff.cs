@@ -49,6 +49,13 @@ internal sealed class EggHandoff {
         capsule.SetPositionAndRotation(mouth,mouthAngle);
         capsule.localScale=Narrow*Lerp(.369f,1,Curve(Start,1.337f,age));
     }
+    internal static int TapStage(float left)=>left>.0f&&left<=.68f?3:left<=1.61f?2:left<=3.25f?1:0;
+    static float Knock(float left){
+        int stage=TapStage(left);
+        if(stage==0)return 0;
+        float elapsed=(stage==1?3.25f:stage==2?1.61f:.68f)-left;
+        return Sin(PI*Clamp01(elapsed/.147f))*stage/3;
+    }
     internal void Move(int slot,Mission world,Specimen animal,Transform shell,Transform shadow,float dt){
         var c=world.eggs[slot];
         ref Flight f=ref clutches[slot];
@@ -62,7 +69,8 @@ internal sealed class EggHandoff {
         float strain=c.strain==1?.363f:c.strain==2?1.17f:1;
         float rhythm=world.time*(11.2f+.81f*c.strain)+slot*2.14f;
         float wobble=strain*(17.4f*Sin(rhythm)+5.8f*Sin(1.726f*rhythm))*InverseLerp(5,0,c.left);
-        var rest=Quaternion.Euler(5,13.62f*slot,wobble+13);
+        float tap=Knock(c.left)*(1-c.frost);
+        var rest=Quaternion.Euler(5-6*tap,13.62f*slot,13+wobble*(1-c.frost)+tap*(slot==1?6:-6));
         var landing=Flat(c.spot)+Vector3.up*(floor+.282f);
         float clearance=0;
         if(elapsed<1.44f){
@@ -108,7 +116,8 @@ internal sealed class EggHandoff {
             shell.localScale=dimensions;
         }else {
             f.active=false;
-            shell.SetPositionAndRotation(landing,rest);shell.localScale=Full;
+            shell.SetPositionAndRotation(landing+Vector3.up*(tap*.008f),rest);
+            shell.localScale=Full+new Vector3(.006f,-.008f,.005f)*tap;
         }
         var under=Flat(shell.position);
         under.y=SurfaceHeight(under);

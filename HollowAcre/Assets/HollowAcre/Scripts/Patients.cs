@@ -25,7 +25,12 @@ public partial class Operation {
             var focus=world.Here(guide)?team[guide].head:pilot.p.head;
             var man=shift[j];
             man.talking=shiftRadio.SpeakingAt(j);
-            man.Tick(world,dt,pilot.p.head,focus);
+            bool covered=false;
+            if(world.Waiting(j)&&world.Here(guide)){
+                var arm=man.GuideShoulder;
+                covered=(team[guide].left-arm).sqrMagnitude<.097f||(team[guide].right-arm).sqrMagnitude<.097f;
+            }
+            man.Tick(world,dt,pilot.p.head,focus,covered);
             if(man.fastening!=null)sound.Play(man.fastening,man.Wound,.694f,j==0?1:.945f,6.8f);
             float d=GroundDistance(man.position,pilot.p.head);
             if(man.stepped&&d<12){
@@ -78,7 +83,9 @@ public sealed class PumpWorker {
     }
     readonly Transform wrap,buckle;
     int secured;
-    float signal,flinch,protect,offer,warnAt,nextScan,murmur;
+    float signal,flinch,protect,offer,warnAt,nextScan,murmur,neckPitch,quiet;
+    internal float WaitPose=>quiet;
+    internal Vector3 GuideShoulder=>coat.TransformPoint(.197f,.35f,.162f);
     bool warned;
     Vector3 alarm;
     internal float DisplayedDressing=>wrap&&wrap.gameObject.activeSelf?wrap.localScale.y:0;
@@ -124,7 +131,7 @@ public sealed class PumpWorker {
             if(show){
                 float k=Kinetics.Ease(InverseLerp(.81f,.9999f,progress));
                 buckle.localScale=new Vector3(1,Max(.02f,k),1);
-                buckle.localRotation=Quaternion.Euler(0,Lerp(17,84,k),0);
+                buckle.localRotation=Quaternion.Euler(0,Lerp(-9,58,k),0);
             }
         }
     }
@@ -143,7 +150,9 @@ public sealed class PumpWorker {
             wrap=m["Wrap"];wrap.SetParent(m["Arm.L"],false);
             wrap.localPosition=Vector3.down*.142f;wrap.localRotation=Quaternion.identity;
             buckle=m["Lock"];buckle.SetParent(m["Arm.L"],false);
-            buckle.localPosition=Vector3.down*.076f;
+            // Fasten at the distal edge of the wrap. The operator's thumb
+            // covers its centre while the outer tab closes at the wrist.
+            buckle.localPosition=Vector3.down*.122f;
             m.Show("Wrap",false);m.Show("Lock",false);
         }
         shadow=SoftShadow(m.root,1.29f,.99f);
@@ -154,12 +163,13 @@ public sealed class PumpWorker {
             contact[i]=SoftShadow(m.root,.293f,.487f);
         }
     }
-    public void Tick(Mission w,float dt,Vector3 eye,Vector3 leader){
+    public void Tick(Mission w,float dt,Vector3 eye,Vector3 leader,bool shoulderCovered=false){
         bool aided=(w.aided&(1<<j))!=0,inLift=(w.boarded&(1<<j))!=0;
         Vector3 dest=w.evac[j];
         bool reset=w.run!=run||lastTime>w.time+.07f||GroundDistance(dest,position)>3.4f;
         if(reset){
             run=w.run;position=dest;stand=aided?1:0;
+            quiet=w.Waiting(j)?1:0;
             flinch=protect=offer=signal=murmur=nextScan=0;
             warned=false;warnAt=-100;alarm=dest;breathing=j*1.707f;
             yaw=look=j==0?146:212;glance=8;next=j;stride=j*2.11f;velocity=0;breathDue=.35f+j*.842f;
@@ -184,15 +194,22 @@ public sealed class PumpWorker {
         murmur=Lerp(murmur,talking?1:0,Damp(7,dt));
         bool wave=talking&&!aided&&attention>2.896f&&attention<9.46f&&!warned;
         signal=MoveTowards(signal,wave?1:0,dt*(wave?1.814f:1.393f));
-        float duck=protect*(1-offer);
+        // Give the guiding glove time to clear the sleeve before replying.
+        bool responding=w.Waiting(j)&&w.quietUntil[j]-w.time<8.484f&&(!shoulderCovered||quiet>.01f);
+        quiet=MoveTowards(quiet,responding?1:0,dt*(responding?2.41f:1.92f));
+        float hush=Kinetics.Ease(quiet);
+        float duck=Max(protect,hush*.48f)*(1-offer);
         flinch=Max(0,flinch-dt);float jolt=Sin(flinch*PI/.57f)*duck;
-        var see=Vector3.Lerp(leader,alarm+Y*.32f,duck);
+        var see=Vector3.Lerp(leader,alarm+Y*.32f,protect*(1-offer));
         var target=velocity>.19f?delta:inLift?new Vector3(j==0?.568f:-.461f,0,1):attention<5.1f?Flat(leader-position):Vector3.zero;
         float wanted=target.sqrMagnitude>.000008f?Atan2(target.x,target.z)*Rad2Deg:yaw;
         if(!aided)wanted=(j==0?146:212)+Clamp(DeltaAngle(j==0?146:212,wanted),-22,22);
         yaw=MoveTowardsAngle(yaw,wanted,(aided?171:32)*dt);
         look=LerpAngle(look,attention<4.89f||duck>.33f?Atan2(see.x-position.x,see.z-position.z)*Rad2Deg:yaw,Damp(4.2f+duck*2.62f,dt));
-        stand=MoveTowards(stand,aided?1:0,dt*(j==0?.912f:.874f));
+        // Take the injured arm back before loading the knee. The dressing
+        // remains visible for a beat while the operator lets go.
+        bool riseNow=aided&&(stand>.01f||w.guideReady[j]-w.time<1.568f);
+        stand=MoveTowards(stand,riseNow?1:0,dt*(j==0?1.036f:1.004f));
         float upright=Kinetics.Ease(stand),low=1-upright;
         float move=InverseLerp(.036f,1.25f,velocity);
         stride+=delta.magnitude*5.91f;
@@ -209,13 +226,17 @@ public sealed class PumpWorker {
         waist.SetPositionAndRotation(hips,q*Quaternion.Euler(3*low,4*sway,1.38f*sway));waist.localScale=scale;
         float stoop=8+low*14+rise*12+2*move+duck*8.7f+jolt*6.8f-offer*5.8f;
         var torso=q*Quaternion.Euler(stoop,-6-3*sway,3.62f+low*2.11f);
-        coat.SetPositionAndRotation(hips+Y*(.072f*size+.0038f*breathe),torso);coat.localScale=scale;
+        // Take some of each heel strike in the lower back and keep the head
+        // carried by the coat. Keep the stagger during a startle and rise.
+        var shoulderBase=hips+Y*(.072f*size+.0038f*breathe-.0083f*size*move*Cos(stride*2))-right*(.012f*sway);
+        coat.SetPositionAndRotation(shoulderBase,torso);coat.localScale=scale;
         float wantedPitch=-Atan2(leader.y-(hips.y+.609f),Max(.28f,attention))*Rad2Deg;
         glance=MoveTowards(glance,Lerp(Clamp(wantedPitch,-24,15),8+10*low,InverseLerp(2.64f,4.61f,attention)),39*dt);
-        float pitch=glance+low*4+rise*11.46f+.69f*breathe+duck*14+jolt*7+1.43f*murmur*Sin(w.time*9.04f);
+        float pitch=glance+low*4+rise*11.46f+.69f*breathe+duck*14+jolt*7+.28f*murmur*Sin(w.time*6.11f);
         float dressing=offer*InverseLerp(.02f,.23f,progress)*(1-InverseLerp(.79f,.998f,progress));
         pitch=Lerp(pitch,28.36f+.68f*breathe,dressing*.88f);
-        face.SetPositionAndRotation(coat.TransformPoint(0,.594f,.013f),q*Quaternion.Euler(pitch,Clamp(DeltaAngle(yaw,look),-47,47),2.41f));
+        neckPitch=reset?pitch:LerpAngle(neckPitch,pitch,Damp(duck>.15f?15:8.75f,dt));
+        face.SetPositionAndRotation(coat.TransformPoint(0,.594f,.013f),q*Quaternion.Euler(neckPitch,Clamp(DeltaAngle(yaw,look),-47,47),2.41f));
         face.localScale=Vector3.one*build;
         shadow.position=position+Y*.014f;stepped=false;
         var flatVelocity=Vector3.ClampMagnitude(delta/Max(.005f,dt),2.69f);
@@ -252,7 +273,13 @@ public sealed class PumpWorker {
         var raised=coat.TransformPoint(.308f+.044f*Sin(4.78f*w.time),.647f+j*.052f,.314f);
         var shield=coat.TransformPoint(.141f,.614f,.288f);
         var rightHand=Vector3.Lerp(raised,shield,duck);
-        float reaching=Max(hail,duck);
+        // A firm acknowledgement, then rest the hand by the injured sleeve.
+        // A frightened worker always protects their face first.
+        float held=8.484f-(w.quietUntil[j]-w.time);
+        float stop=hush*(1-protect)*(1-SmoothStep(0,1,InverseLerp(1.077f,1.724f,held)));
+        var reply=coat.TransformPoint(.357f,.484f+.034f*Sin(PI*stop),.325f);
+        rightHand=Vector3.Lerp(rightHand,reply,stop);
+        float reaching=Max(Max(hail,protect*(1-offer)),stop);
         brace=Vector3.Lerp(brace,rightHand,reaching)+(right*.094f+forward*.048f)*Sin(reaching*PI);
         for(int i=0;i<2;i++){
             float s=i*2-1;
@@ -264,6 +291,7 @@ public sealed class PumpWorker {
             var rot=Quaternion.FromToRotation(torso*Vector3.down,(wrist-elbow).normalized)*torso;
             hand[i].SetPositionAndRotation(wrist,rot*Quaternion.Euler(i==0?-9:16,i==0?32:-53,0));
             if(i==1&&reaching>0)hand[i].rotation=Quaternion.Slerp(hand[i].rotation,q*Quaternion.Euler(-156+duck*39,-19,22+duck*37),reaching);
+            if(i==1&&stop>0)hand[i].rotation=Quaternion.Slerp(hand[i].rotation,q*Quaternion.Euler(-172,-5,15),stop);
             hand[i].localScale=Vector3.one*build;
         }
     }

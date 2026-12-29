@@ -51,6 +51,19 @@ public sealed partial class Yard {
             b.tri.Add(first+1);b.tri.Add(next);b.tri.Add(next+1);
         }
     }
+    // The starter has a hinged legend behind its enamel lip. Retain the
+    // workshop atlas and the stationary bake's real lighting at the hinge.
+    internal Transform VentLegend(Vector3 hinge){
+        var previous=stationPlates;stationPlates=new Batch();
+        GaugeStamp(Gauge.Run,hinge-Vector3.up*.047f,Vector3.right*.566f,Vector3.up*.095f,.084f);
+        for(int i=0;i<stationPlates.p.Count;i++)stationPlates.p[i]-=hinge;
+        var mat=new Material(Art.world){name="Station / relief shutter"};mat.SetTexture("_Print",Page("GaugePlate"));
+        var panel=stationPlates.Bake(root,"Vent legend",mat).transform;
+        panel.localPosition=hinge;
+        triangles+=stationPlates.tri.Count/3;batches++;stationPlates=previous;
+        panel.gameObject.SetActive(false);
+        return panel;
+    }
     internal void GaugePrintsFinish(){
         if(stationPlates==null)return;
         var sheet=Page("GaugePlate");

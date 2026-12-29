@@ -67,7 +67,32 @@ public sealed class SurgeonScene {
     Mission lastWorld;
     float lastClock,interval,replyAt,water,returnAt;
     int lastRun=-1,answer=-1,lastSignal=-1;
-    float nextCry;
+    float nextCry,nextScrapeCheck;
+    // Only a real, waiting animal can betray itself. Leave a stretch of
+    // silence after gunfire and do not manufacture combat during extraction.
+    void QuietContact(Mission w,Vector3 eye){
+        if(w.time<nextScrapeCheck||w.time<w.lastGunfire+5.2f||w.noiseUntil>w.time)return;
+        nextScrapeCheck=w.time+.533f;
+        if(!w.Following(0)&&!w.Following(1)||w.Venting(0)||w.Venting(1))return;
+        int closest=-1;float distance=11.84f;
+        for(int i=0;i<w.beings.Length;i++){
+            var c=w.beings[i];
+            if(c.state!=BehaviourState.Listen||c.age<1.48f||!c.Alive)continue;
+            float d=(c.pos-eye).magnitude;
+            if(d<4.42f||d>=distance)continue;
+            bool nearGuide=false;
+            for(int j=0;j<2;j++)if(w.Following(j)&&(w.evac[j]-c.pos).sqrMagnitude<82.81f)nearGuide=true;
+            if(!nearGuide)continue;
+            closest=i;distance=d;
+        }
+        if(closest<0)return;
+        var animal=w.beings[closest];var at=Source(animal);
+        bool wet=basin!=null&&basin.DepthAt(animal.pos)>.017f;
+        if(wet)wake?.Invoke(animal.pos,.342f);
+        sound.Play(wet?"surgeonRinse":"surgeonKnuckle",at,.324f,actors[closest].pitch*.837f,14);
+        actors[closest].rig.Knock(w.time,.946f,true);
+        nextScrapeCheck=w.time+12.78f+closest*1.03f;
+    }
     public SurgeonScene(Transform parent,Soundscape sound,Action<Vector3,float> splash=null,LowWater basin=null){
         this.sound=sound;wake=splash;this.basin=basin;
         for(int j=0;j<4;j++)actors[j]=new Track(parent,j);
@@ -75,6 +100,14 @@ public sealed class SurgeonScene {
     public void Hide(){
         for(int j=0;j<4;j++)actors[j].Hide();
         lastWorld=null;lastRun=-1;answer=-1;interval=0;
+    }
+    public bool Remains(int index,out Vector3 center){
+        center=default;
+        if((uint)index>=4)return false;
+        var v=actors[index];
+        if(!v.rig.Active||v.shown.state!=BehaviourState.Falling)return false;
+        center=v.rig.CorpseCenter;
+        return v.rig.Supported;
     }
     static Vector3 Source(Creature f)=>f.pos+SurgeonPose.Plane(f)*Y*.315f;
     // Two different animals knock on iron. The return pattern comes from the
@@ -202,10 +235,11 @@ public sealed class SurgeonScene {
             v.cut=true;
         }
         bool arrival=p.state==BehaviourState.Emerging&&p.age>(p.victim==-2?1.887f:1.293f);
-        bool collapse=p.state==BehaviourState.Falling&&p.pos.y<.034f&&p.age>.28f;
+        bool collapse=p.state==BehaviourState.Falling&&v.rig.Supported;
         if(!v.landed&&(arrival||collapse||p.state==BehaviourState.Recover)){
             if(close&&p.age<(arrival?2.328f:collapse?1.5f:.346f)){
-                if(submerged)wake?.Invoke(p.pos,arrival?1.16f:.739f);
+                if(collapse)at=v.rig.CorpseCenter;
+                if(submerged)wake?.Invoke(collapse?Flat(at):p.pos,arrival?1.16f:.739f);
                 sound.Play(submerged?(arrival||collapse?"surgeonSplash":"surgeonRinse"):
                     "surgeonFalter",at,arrival?.863f:collapse?.667f:.541f,voice*(arrival?.917f:1.072f),18);
             }
@@ -237,12 +271,13 @@ public sealed class SurgeonScene {
         float tide=w.ice==0?.122f:(w.ice&3)==3?.003f:.057f;
         if(first){
             Hide();lastRun=w.run;lastSignal=-1;nextCry=0;water=tide;returnAt=w.spawnTime;
+            nextScrapeCheck=w.time+5.231f;
         }else if(changed)interval=Clamp(w.time-lastClock,.026f,.14f);
         else if(w.time>lastClock+.00001f)interval=0;
         water=MoveTowards(water,tide,.021f*dt);
         lastWorld=w;lastClock=w.time;
         bool audible=w.phase==Phase.Field&&!sound.LastSight;
-        if(audible)Signal(w,head);
+        if(audible){Signal(w,head);QuietContact(w,head);}
         for(int i=0;i<4;i++){
             var a=w.beings[i];var v=actors[i];
             if(a.state==BehaviourState.Inactive){v.Hide();continue;}

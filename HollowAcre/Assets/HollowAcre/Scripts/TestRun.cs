@@ -19,6 +19,14 @@ public partial class Operation {
         pilot.simulated=pilot.live=pilot.l.tracked=pilot.r.tracked=true;
         pilot.height=1.68f;pilot.p.height=1.68f;
         pilot.rawHead=Y*1.68f;pilot.Warp(Plan.Base);resetPose();
+        if(Array.IndexOf(args,"-depthproof")>=0){StartCoroutine(DepthProof());return;}
+        if(Array.IndexOf(args,"-paddockrun")>=0){StartCoroutine(PaddockRun(Array.IndexOf(args,"-rushes")>=0));return;}
+        if(Array.IndexOf(args,"-fluidproof")>=0){StartCoroutine(FluidProof());return;}
+        if(Array.IndexOf(args,"-reliefrun")>=0){StartCoroutine(ReliefRun(Array.IndexOf(args,"-rushes")>=0));return;}
+        if(Array.IndexOf(args,"-spillrun")>=0){StartCoroutine(SpillwayRun(Array.IndexOf(args,"-rushes")>=0));return;}
+        if(Array.IndexOf(args,"-ragproof")>=0){StartCoroutine(RagProof());return;}
+        if(Array.IndexOf(args,"-crabfall")>=0){StartCoroutine(CrabFallCheck());return;}
+        if(Array.IndexOf(args,"-neckstudy")>=0){StartCoroutine(HeadStudy());return;}
         if(Array.IndexOf(args,"-wetproof")>=0){StartCoroutine(WetProof());return;}
         if(Array.IndexOf(args,"-beamproof")>=0){StartCoroutine(BeamProof());return;}
         if(Array.IndexOf(args,"-exitproof")>=0){StartCoroutine(EgressProof());return;}

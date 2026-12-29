@@ -10,6 +10,26 @@ public sealed class Readout {
     readonly Renderer barSkin;
     readonly SurveyMeter survey;
     readonly TextMesh region,legend;
+    int visibleTask=-1;
+    bool inContact;
+    static string RescueLine(Mission w,PlayerPose[] team,int id,bool compact=false){
+        int partner=-1;float least=1000;
+        for(int i=0;i<4;i++)if(i!=id&&w.Here(i)&&w.health[i]<=0&&w.bleed[i]<least){
+            least=w.bleed[i];partner=i;
+        }
+        if(partner<0)return "";
+        var to=w.DownAt(partner,team)-team[id].root;
+        int metres=Mathf.RoundToInt(Flat(to).magnitude);
+        if(compact){
+            var side=Compass[(Mathf.RoundToInt(Mathf.Atan2(to.x,to.z)*Mathf.Rad2Deg/45)+8)%8];
+            string location=metres<2?"CLOSE":side+" "+metres+"m";
+            return "AID 0"+(partner+1)+"  "+location+"  "+Mathf.CeilToInt(least)+"s";
+        }
+        if(metres<2)return "0"+(partner+1)+"   BESIDE YOU   /   "+Mathf.CeilToInt(least)+" s";
+        float angle=Mathf.Atan2(to.x,to.z)*Mathf.Rad2Deg;
+        return "0"+(partner+1)+"   "+Compass[(Mathf.RoundToInt(angle/45)+8)%8]+"  "+metres+" m   /   "+Mathf.CeilToInt(least)+" s";
+    }
+    static readonly string[] Compass={"N","NE","E","SE","S","SW","W","NW"};
     readonly Transform[] contrast=new Transform[4];
     readonly TextMesh[] alerts;
     readonly MeshRenderer[] alertRenderers=new MeshRenderer[4];
@@ -124,8 +144,9 @@ public sealed class Readout {
         }
         bool down=w.health[id]<=0;
         float fraction=field?Tasks.Fraction(use,w):0;
+        if(field&&use>=5&&use<9)fraction=w.packing[id];
         bool working=field&&!down&&use>=0&&physical;
-        bool showBar=field&&(use>3||w.deep&&use>=0)&&fraction>.003f&&fraction<1&&!(working&&w.deep&&use<4);
+        bool showBar=field&&(use>3||w.deep&&use>=0||use==3&&w.AdultDown)&&fraction>.003f&&fraction<1&&!(working&&w.deep&&use<4);
         signal.gameObject.SetActive(showBar);
         if(showBar){
             float width=.343f*fraction;
@@ -149,6 +170,7 @@ public sealed class Readout {
             Face(wrist,p.head);
             wrist.localScale=Vector3.one*len*1.529f;
         }
+        if(use!=visibleTask||physical!=inContact){next=0;visibleTask=use;inContact=physical;}
         next-=dt;if(next>0&&hold<.021f&&(field||brief||message.text==help))return;next=.071f;
         string l="",m="",b="",footer="";
         if(field){
@@ -159,7 +181,10 @@ public sealed class Readout {
                 var purpose=w.Objective;
                 Change(wristObjective,purpose.Replace("     ","  "));
                 wristObjective.characterSize=Mathf.Min(.0114f,.265f/Mathf.Max(1,wristObjective.text.Length))*14.25f/102;
-                Change(legend,"N UP  /  "+Mission.Format(w.time)+"  /  "+w.Count+" OP");
+                var aid=RescueLine(w,team,id,true);
+                Change(legend,aid.Length!=0?aid:"N UP  /  "+Mission.Format(w.time)+"  /  "+w.Count+" OP");
+                legend.characterSize=.0089f*14f/68*Mathf.Min(1,18f/Mathf.Max(1,aid.Length));
+                legend.color=Hex(aid.Length!=0?Amber:Grey);
                 survey.Update(w,team,id);
             }
             if(hold>0)l=text;
@@ -168,16 +193,26 @@ public sealed class Readout {
             bool console=use>=0&&use<=3;
             bool busy=!w.deep&&use>=0&&use<3&&w.blackout&&w.powered>=0&&w.powered<3&&w.powered!=use;
             if(console&&!busy)l="";
-            if(!w.deep&&use==3&&w.Inside&&!w.trapped)for(int i=0;i<4;i++)if(w.Here(i)&&Mission.InsidePen(team[i].root,-.247f))m="CLEAR THE PEN FIRST";
+            if(!w.deep&&use==3&&!w.AdultDown&&w.Inside&&!w.trapped)for(int i=0;i<4;i++)if(w.Here(i)&&Mission.InsidePen(team[i].root,-.247f))m="CLEAR THE PEN FIRST";
             if(console){
                 if(w.deep){
-                    m=Tasks.Prompt(use,w,0);
-                    if(fraction>.01f)b=(use<2?"Priming pump   ":"Applying dressing   ")+Mathf.RoundToInt(100*fraction)+"%";
-                    else if(pilot.tips)b=use<2?"Or press the starter with a free hand":"Or grip the injured forearm";
+                    m=Tasks.Prompt(use,w,id);
+                    if(use>=2&&w.Following(use-2)){
+                        bool waiting=w.Waiting(use-2);
+                        string name=use==2?"VOSS":"HALE";
+                        l=m="";
+                        string order=waiting||w.escort[use-2]!=id?"FOLLOW ME":"WAIT HERE";
+                        b=name+"    /    "+order+"     "+(pilot.tips?"GRIP SHOULDER OR HOLD X":"HOLD X");
+                    }else if(use<2&&w.Cold(use)){
+                        if(fraction>.01f)m="OPENING VENT    "+Mathf.RoundToInt(fraction*100)+"%";
+                        else if(pilot.tips){l="";m="";b="HOLD X TO LURE THE PACK   /   LAMP OFF, THEN MOVE";}
+                    }else if(fraction>.01f)b=(use<2?"Priming pump   ":"Applying dressing   ")+Mathf.RoundToInt(100*fraction)+"%";
+                    else if(pilot.tips)m=use<2?"PRESS AND HOLD STARTER   /   OR HOLD X":"GRIP THE DRESSING   /   OR HOLD X";
                 }
                 else if(busy)b=Tasks.Prompt(use,w,0);
                 else if(use==3){
-                    if(w.lure==1&&!w.Inside)b="Wait for the adult to enter the pen";
+                    if(w.AdultDown)b=fraction<.015f?"Hold X near the body, or grip the torso":"Tagging remains   "+Mathf.RoundToInt(fraction*100)+"%";
+                    else if(w.lure==1&&!w.Inside)b="Wait for the adult to enter the pen";
                     else if(GroundDistance(p.head,Plan.Switch)>1.38f&&fraction<.015f)b="Press the switch or hold X";
                 }
                 else if(fraction<.015f)b="Press and hold the switch, or hold X";
@@ -186,6 +221,19 @@ public sealed class Readout {
             else if(use>=4&&pilot.tips&&fraction<.015f)
                 b=use==4?(w.deep?"Or press the lift switch":"Or press the truck panel"):use<9?"Or press the case switch":use<13?"Grip vest to drag. Hold still to revive.":"Or grip the egg";
             else if(use<4&&pilot.tips&&!(gun.atBelt&&w.time>7&&!gun.inReach)&&!inspect)b=gun.stepHint;
+            if(use>=5&&use<9&&!inspect){
+                // Leave the painted lid readable. Critical squad calls below
+                // still take precedence over this local interaction.
+                if(working&&w.deep)l="";
+                if(fraction>0){
+                    m="QUIET REFILL    /    "+Mathf.RoundToInt(100*fraction)+"%";
+                    b="Keep the magazine against the case";
+                }else if(gun.partialMag){
+                    int add=gun.capacity-gun.heldCount;
+                    m="HOLD MAG AT CASE    /    +"+add+(add==1?" ROUND":" ROUNDS");
+                    b=w.deep&&ServiceRecord.Clean(w)?"Refilling ends a clean run":"Quiet refill    /    X opens the full case";
+                }else if(pilot.tips)b="Loud case   /   Hold a partial mag here for quiet refill";
+            }
             if(use<0&&!inspect&&!string.IsNullOrEmpty(help)){m=help;b="";}
             if(w.deep&&!down&&use<0&&!inspect&&w.pumps!=3&&(GroundDistance(w.evac[0],p.root)<1.95f||GroundDistance(w.evac[1],p.root)<1.95f))
                 m="LOWER THE WATER FIRST";
@@ -196,10 +244,13 @@ public sealed class Readout {
                 m="DOWN    /    "+Mathf.CeilToInt(w.bleed[id])+" s";
                 b=w.Towed(id)?"A teammate is pulling you to cover":"A teammate can hold X or grip your vest";
             }else{
-                for(int i=0;i<4;i++)if(w.Here(i)&&w.health[i]<=0)l="OPERATOR 0"+(i+1)+" DOWN    /    "+Mathf.RoundToInt(GroundDistance(team[i].root,p.root))+" m";
+                if(!inspect){
+                    var injury=RescueLine(w,team,id);
+                    if(injury.Length>0)l="DOWN    /    "+injury;
+                }
                 if(w.health[id]<40)footer="LOW HEALTH     /     USE A RESUPPLY CRATE";
             }
-            if(pilot.tips&&use<0&&!inspect&&w.time>7.57f&&w.time<11.27f&&m.Length==0&&b.Length==0)b="Raise your free hand for the map";
+            if(pilot.tips&&use<0&&!inspect&&l.Length==0&&hold<=0&&w.time>7.57f&&w.time<11.27f&&m.Length==0&&b.Length==0)b="Raise your free hand for the map";
             if(subtitles&&!string.IsNullOrEmpty(call))footer=call;
             if(!down){
                 for(int n=0;n<w.beings.Length;n++){
@@ -221,9 +272,16 @@ public sealed class Readout {
                 // A hand already on the mechanism needs no button prompt.
                 // Both pumps and both cuffs show their own progress in the world.
                 if(working){
-                    if(w.deep&&use<4)m=b="";
+                    if(w.deep&&use<4){
+                        if(use>=2&&w.Following(use-2)){l=m="";b=fraction>.05f?"SIGNAL    "+Mathf.RoundToInt(100*fraction)+"%":"";}
+                        else m=b="";
+                    }
                     else if(use==4&&Tasks.Together(w,team)==w.Count)m=b="";
-                    else if(use>=5&&use<9||use>=13)m=b="";
+                    else if(use>=5&&use<9){
+                        m="";
+                        b=fraction>.01f?"QUIET    +"+(gun.capacity-gun.heldCount)+"    /    "+Mathf.RoundToInt(fraction*100)+"%"+(w.deep&&ServiceRecord.Clean(w)?"    /    ENDS CLEAN RUN":""):"";
+                    }
+                    else if(use>=13)m=b="";
                     else if(use>=9&&use<13&&!w.Towed(use-9)){m="REVIVING    0"+(use-8);b="";}
                 }
                 if(w.deep&&w.boarded==3){
@@ -245,6 +303,13 @@ public sealed class Readout {
             if(host&&PlayerPrefs.GetInt(w.BriefKey,0)>0)footer="HOLD X   /   SKIP BRIEFING";
             if(!host&&online)footer="SQUAD CHANNEL   /   "+operatorName;
         }
+        // Keep instructions above the hardware. The lower line crosses
+        // cabinet legends when looking down at a control at arm's length.
+        if(field&&use>=0&&use<=3&&!w.deep&&!down){
+            if(working&&!(use==3&&w.AdultDown)){b="";}
+            else if(b.Length>0&&m.Length==0){m=b;b="";}
+        }
+        if(field&&use>=13&&m.Length>0&&pilot.tips&&!working){m="GRIP EGG    /    HOLD X TO FREEZE";b="";}
         Alert(0,l);Alert(1,m);Alert(2,b);Alert(3,footer);
     }
 }

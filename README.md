@@ -8,7 +8,11 @@ At Hollow Acre, a missing operator is calling from the barn. At the spillway, a 
 
 [**Download the Quest APK**](https://github.com/zinovykargman-commits/HollowAcre/releases/latest/download/HollowAcre.apk)  ·  [**Windows room server**](https://github.com/zinovykargman-commits/HollowAcre/releases/latest/download/HollowAcre-Server.zip)  ·  [USB installer for Windows](https://github.com/zinovykargman-commits/HollowAcre/releases/latest/download/HollowAcre-USB.exe)  ·  [Watch the in-engine preview](https://github.com/zinovykargman-commits/HollowAcre/releases/latest/download/HollowAcre-Preview.mp4)  ·  [Watch the 22-second range drill](https://github.com/zinovykargman-commits/HollowAcre/releases/latest/download/HollowAcre-Handling.mp4)
 
-**Upgrading from 1.2 or earlier?** Update the APK on every headset and replace the host’s entire server folder with the 1.3.0 ZIP. The rescue and equipment changes require the new server.
+**Use the 1.3.1 APK on every headset in the room.** The 1.3.0 Windows server still works. If your host is running 1.2 or earlier, extract the new server ZIP into a fresh folder.
+
+[West intake · 24 s](https://github.com/zinovykargman-commits/HollowAcre/releases/download/v1.3.1/HollowAcre-WestIntake.mp4) · [Treat and escort Voss · 22 s](https://github.com/zinovykargman-commits/HollowAcre/releases/download/v1.3.1/HollowAcre-Relief.mp4) · [Paddock firefight · 11 s](https://github.com/zinovykargman-commits/HollowAcre/releases/download/v1.3.1/HollowAcre-Paddock.mp4)
+
+These are single takes from the desktop player with staged starting positions and simulated controller inputs. The sound comes from the game.
 
 Both missions include gunfire, sudden sounds and a brief close-range scare when your operator goes down.
 
@@ -38,7 +42,7 @@ The PC hosts the room, forwards gameplay traffic and retains the latest mission 
 
 ## Pick a mission
 
-Your headset remembers the fastest extraction for each site, difficulty and crew size. Only successful runs with the same squad from start to finish count.
+Your headset remembers your fastest extraction for each site, difficulty and crew size. The farm records live captures and tagged kills separately. Low Water tracks clean evacuations separately from runs with downs or resupplies. Only successful runs with the same squad from start to finish count.
 
 ![The armory with both weapons at the issue counter](Guide/station.jpg)
 
@@ -46,7 +50,14 @@ Officer Mercer briefs the squad at the counter. Captions are available in **Cont
 
 ### SCP-3199 · Hollow Acre
 
-Freeze the pump house, hatchery and barn nests. Press each control with a free hand or hold **X** beside it until the indicator turns blue. Freeze loose eggs before they hatch. Bullets can stagger the adult. To contain it, activate the lure, keep the squad outside the pen, then close the gate with the adult inside. Bring every surviving operator back to the truck.
+Freeze the pump house, hatchery and barn nests. Press each control with a free hand or hold **X** beside it until the indicator turns blue. Listen for a loose egg tapping faster. Grip the shell or hold **X** as frost spreads across it.
+
+Stop firing when the adult staggers to buy time for a reload. If you keep hitting it, watch for the shoulder turn and a sudden charge across your sight. The adult can withstand 29 carbine or 22 pistol body hits.
+
+- For a live capture, activate the lure, keep the squad outside the pen, then close the gate with the adult inside.
+- If the adult falls, finish freezing all three nests. Approach the remains and grip the torso or hold **X** to tag it.
+
+Bring every surviving operator back to the truck and hold the extraction switch.
 
 The leader can switch **Standard** to **Blackout** before deployment. In Blackout, the farm loses most of its lighting, hatchlings arrive sooner and the generator can run only one cryo unit at a time. Work the same switch together while someone watches the door.
 
@@ -58,7 +69,11 @@ Explore the workshop and the runoff ditch. Grip a handle to move nearby doors an
 
 Start the west intake and east relay pumps. Hold each red button until its gauge rises and the motor starts. You can split up to run them at the same time. Once the water recedes, find Voss in the change room and Hale at the clarifier. Grip the bandaged forearm until the fresh dressing locks in place. A grip on the worker’s shoulder or holding **X** beside him also gives aid. Stay close and lead both men back to the lift. Get everyone onto the deck, keep your hands clear of the folding gate and hold the lift switch. If someone steps through the doorway, the gate reopens.
 
-Watch the overhead pipes and vents. The surgeon crabs hunt in packs and imitate voices. In **Blackout**, the pumps take longer to start and the pack moves sooner.
+Once a running pump shows **HOLD TO VENT**, release the starter and press it again. Its discharge can draw the pack for a few seconds. Switch off your lamp and slip away. Firing, aiming a light directly at a crab or getting too close can spoil the diversion. Watch the gauge as pressure recovers over 24 seconds.
+
+After a worker gets up, grip his shoulder or face him and hold **X** to make him wait quietly for nine seconds. He raises his palm to confirm. Repeat to resume early. A teammate can use the same gesture to take the lead.
+
+Watch the overhead pipes and vents. The surgeon crabs hunt in packs and imitate voices. Two ordinary hits or one critical hit can drop a crab. Green marks reveal where a wounded one has gone. In **Blackout**, the pumps take longer to start and the pack moves sooner.
 
 | Kestrel A9 · 15 rounds · semi-auto | Harrier C4 · 30 rounds · automatic |
 | --- | --- |
@@ -87,13 +102,17 @@ Watch the overhead pipes and vents. The surgeon crabs hunt in packs and imitate 
 
 Both optics use a red dot. Raise the sight to one eye until you can see the dot through the glass. Moving outside the window hides it.
 
+At a supply case you can hold a partial magazine against the tray until it clicks. This quietly fills that magazine. Press the case switch or use **X** to refill all three pouches and restore up to 16 health. Opening the case can attract nearby enemies. Both methods count as resupplies.
+
+The raised wrist shows the casualty with the least time left by operator number, compass bearing, distance and seconds remaining. The compass is north-up. **CLOSE** means the casualty is within reach of a short step.
+
 A tactical reload keeps a chambered round. Cycling a loaded weapon ejects that round. Return a partial magazine to an empty pouch or pick it up from the floor. Equipment belongs to its operator. Teammates can see your magazine land and see you recover it.
 
 Choose **Explore** or **Walk the Armory**, turn around at the counter and use the three practice plates. Face the plates and press **X** to reset and refill. The **Controls** panel has 30° and 45° snap turns, smooth turning, tips and caption settings.
 
 ## Updates and status
 
-**v1.3.0** adds Low Water, a larger and darker farm, two red-dot sights, fitted operator gear, an updated creature rig, directional creature sounds and a new rescue system.
+**v1.3.1** adds the recovery route, a stagger response, articulated creature falls, red blood and green fluid, pump diversions, worker signals, quiet refills and route records. The preview camera and the operators’ head movement are steadier. The game still uses tracked head motion in VR.
 
 Open **Updates → Check / Download** in the game. The first press checks this repository's latest stable version. A second press on a new release opens the signed APK link in the Quest browser. Horizon OS controls installation. If the browser only downloads the file, use the USB route with the matching installer. Keep all players on the same version.
 

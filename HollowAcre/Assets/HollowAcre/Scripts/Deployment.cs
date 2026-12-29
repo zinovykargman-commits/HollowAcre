@@ -24,7 +24,7 @@ public partial class Operation {
     float lastDamage=100,clock,blockShoot,sinceStart,skip,sendIn,worldIn,stepTimer;
     int focus=-1,lastTask=-1;
     string help="";
-    bool previousLatch;
+    bool previousLatch,previousKill;
     float lastPing;
     readonly Creature[] smooth=new Creature[4];
     readonly int[] events={-1,-1,-1,-1};
@@ -122,7 +122,7 @@ public partial class Operation {
             pilot.Warp(Mission.Spawn(Slot,field));pilot.running=false;
             for(int j=0;j<4;j++)peers[j]?.Hide();
             gun.RefreshLoose();weather.Clear();signals.Reset(world);weather.fade=1;lastDamage=world.health[Slot];lastFill=world.fills[Slot];
-            ice=world.ice;oldLure=world.lure;previousLatch=world.trapped;focus=lastTask=-1;
+            ice=world.ice;oldLure=world.lure;previousLatch=world.trapped;previousKill=world.AdultDown;focus=lastTask=touchingHand=xIntent=waitPump=-1;
             if(pilot.measuring)pilot.StopFit();
             gun.CancelGrip();
             if(shown==Phase.Station){
@@ -179,10 +179,19 @@ public partial class Operation {
     void ReceiveWorld(string data){
         if(net.IsHost)return;
         try{
+            // The relay can carry both 1.3 clients. Older lead headsets lack
+            // the fields needed to represent death, vent and escort state.
+            if(data.IndexOf("\"singleFill\"",StringComparison.Ordinal)<0){
+                Leave(true);menu.error="Update every headset to "+Application.version+" before joining.";return;
+            }
             var m=JsonUtility.FromJson<Mission>(data);
             if(m==null||m.beings==null||m.beings.Length!=4||m.chill==null||m.chill.Length!=3||m.eggs==null||m.eggs.Length!=3||m.health==null||m.health.Length!=4||m.run<0||!float.IsFinite(m.time))return;
             if(m.evac==null||m.evac.Length!=2||m.firstAid==null||m.firstAid.Length!=2||m.escort==null||m.escort.Length!=2||
                 m.prone==null||m.prone.Length!=4||m.towing==null||m.towing.Length!=4)return;
+            if(m.ventAt==null||m.ventAt.Length!=2||m.ventHold==null||m.ventHold.Length!=2||
+               m.lineReady==null||m.lineReady.Length!=2||m.quietUntil==null||m.quietUntil.Length!=2||
+               m.guideReady==null||m.guideReady.Length!=2||m.guideHold==null||m.guideHold.Length!=2||
+               m.packing==null||m.packing.Length!=4||m.singleFill==null||m.singleFill.Length!=4)return;
             m.present=Occupants();
             CarryCreaturePoses(world,m);
             world=m;
@@ -207,7 +216,7 @@ public partial class Operation {
         }
         if(!net.IsHost||world.phase!=Phase.Field)return;
         if(key=="use"){
-            if(int.TryParse(data,out int k)&&k>=-1&&k<20)host.Control(sender,k);
+            if(int.TryParse(data,out int k)&&k>=-1&&k<24)host.Control(sender,k);
         }else if(key=="handle"){
             if(int.TryParse(data,out int index))TriggerFixture(sender,index);
         }else if(key=="impact"&&data.Length<=320){
@@ -218,7 +227,7 @@ public partial class Operation {
         }else if(key=="shot"&&data.Length<=480){
             try{
                 Command cmd=JsonUtility.FromJson<Command>(data);
-                host.PeerShot(sender,cmd);
+                if(host.PeerShot(sender,cmd)>=0)enemyFluid?.Observe(-1,cmd.pos,cmd.dir);
             }catch(ArgumentException){}
         }
     }
@@ -338,6 +347,7 @@ public partial class Operation {
     }
     // Visual only. Damage and hit ownership still come from the leader.
     void RemoteSplash(Vector3 p,Vector3 d){
+        if(world.phase==Phase.Field)enemyFluid?.Observe(-1,p,d);
         if(world.phase!=Phase.Field||d.y>=-.017f||(!world.deep&&p.x<12f))return;
         if((pilot.p.head-p).sqrMagnitude>196f)return;
         float limit=Physics.Raycast(p,d,out var end,12,Walls|(1<<10),QueryTriggerInteraction.Ignore)?end.distance:12;
@@ -362,7 +372,7 @@ public partial class Operation {
             var cmd=new Command{pos=p,dir=d,gun=which,target=world.run,serial=++shotSerial};
             if(Leader)host.Shoot(Slot,cmd);else net.SendAction("shot",JsonUtility.ToJson(cmd));
         }
-        if(hit>=0){weather.Impact(p+d*dist,-d,true);gun.primary.Pulse(.269f,.019f);}
+        if(hit>=0){enemyFluid?.Observe(hit,p+d*dist,d);gun.primary.Pulse(.269f,.019f);}
         else if(found&&!splash)weather.Impact(end.point,end.normal,false);
     }
     void BaseInput(){
@@ -412,7 +422,27 @@ public partial class Operation {
             lamp=!lamp;sound.UI("snap",.479f,lamp?1:.8f);pilot.r.Pulse(.13f);
         }
     }
-    int touchingHand=-1;
+    int touchingHand=-1,xIntent=-1,waitPump=-1,packedId=-1;
+    // Once the switch has been depressed, the same palm cannot vent the
+    // pump until it moves away. The X fallback also needs a new press.
+    int OtherContact(int current,out int touching){
+        touching=-1;
+        if((uint)lastTask<16&&Tasks.Available(lastTask,world,Slot)&&
+            Tasks.Reach(Tasks.Spot(lastTask,world,team),pilot.p,lastTask,lastTask==3&&world.AdultDown?.83f:0)){
+            touching=PressPad(lastTask);
+            if(touching>=0)return lastTask;
+        }
+        touching=PressPad(current);
+        if(touching>=0)return current;
+        for(int k=0;k<16;k++){
+            if(k==current||k==lastTask||!Tasks.Available(k,world,Slot))continue;
+            var spot=Tasks.Spot(k,world,team);
+            if(GroundDistance(spot,pilot.p.root)>2.55f)continue;
+            int hit=PressPad(k);
+            if(hit>=0&&Tasks.Reach(spot,pilot.p,k,k==3&&world.AdultDown?.83f:0)){touching=hit;return k;}
+        }
+        return current;
+    }
     static Vector3 EquipmentPad(int k){
         if(k<=3)return Containment.Pad(k);
         if(k==4)return new Vector3(-2.019f,1.333f,-20.4f);
@@ -449,6 +479,15 @@ public partial class Operation {
                 }else if(Vector3.Distance(hand.pose.position,Tasks.Spot(k,world,team))<(retain?.294f:.245f))return i;
                 continue;
             }
+            if(k==3&&world.AdultDown){
+                // The hand follows the local articulated body. The host checks
+                // the common kill location, allowing for the length of the fall.
+                if(!hand.fire&&!hand.grab)continue;
+                var fall=foes[0];
+                var contact=(fall.hips.position+fall.chest.position)*.5f;
+                if(Vector3.Distance(hand.pose.position,contact)<(retain?.594f:.522f))return i;
+                continue;
+            }
             var pad=EquipmentPad(k);
             if((hand.pose.position-pad).sqrMagnitude>.084f)continue;
             if(EquipmentContact(k,body.gloves[i].Tip(0),retain)||EquipmentContact(k,body.gloves[i].Tip(1),retain)
@@ -459,35 +498,56 @@ public partial class Operation {
     void Work(float dt){
         focus=-1;
         if(world.phase!=Phase.Field)return;
-        if(!menu.Visible&&pilot.live&&world.health[Slot]>0)focus=Tasks.Choose(world,Slot,team);
-        int input=-1;
+        bool live=!menu.Visible&&pilot.live&&world.health[Slot]>0;
+        if(!pilot.l.first||!live)xIntent=-1;
+        if(heldWorker>=0&&(!world.deep||PressPad(heldWorker)<0&&!pilot.l.first))heldWorker=-1;
+        if(waitPump>=0&&(!world.deep||PressPad(waitPump)<0&&!pilot.l.first))waitPump=-1;
+        if(live){
+            focus=Tasks.Choose(world,Slot,team);
+            if(xIntent>=0&&Tasks.Available(xIntent,world,Slot)&&
+                Tasks.Reach(Tasks.Spot(xIntent,world,team),pilot.p,xIntent,xIntent==3&&world.AdultDown?.83f:0))
+                focus=xIntent;
+        }
+        int input=-1,touch=-1;
         bool carrying=KeepTow();
-        if(carrying)focus=9+heldRescue;
+        if(carrying){focus=9+heldRescue;touch=heldHand;}
+        else if(live&&(focus>=0||world.deep&&world.aided!=0&&(pilot.l.grab||pilot.r.grab)))focus=OtherContact(focus,out touch);
         FixtureInput();
-        int touch=carrying?heldHand:PressPad(focus);
         if(focus>=0){
             Vector3 point=Tasks.Spot(focus,world,team);
-            if(touch<0&&!gun.handling){
+            if(touch<0&&!gun.handling&&!(focus==3&&world.AdultDown)){
                 for(int i=0;i<2;i++){
                     var palm=i==0?pilot.l:pilot.r;
                     if(!palm.tracked||!palm.fire||gun.inHand&&palm==gun.primary)continue;
                     if(Vector3.Distance(palm.pose.position,point)<.287f){touch=i;break;}
                 }
             }
-            if(touch>=0||pilot.l.first)input=focus;
+            if(pilot.l.first&&xIntent<0)xIntent=focus;
+            if(touch>=0||pilot.l.first&&xIntent==focus)input=focus;
+            if(focus>=5&&focus<9&&gun.partialMag&&!carrying){
+                // Keep the latch closed. Bring the magazine to the tray and
+                // keep holding it. X away from the tray still opens the case.
+                var reach=world.packing[Slot]>0?.352f:.272f;
+                if((gun.heldObject.position-point).sqrMagnitude<reach*reach){
+                    packedId=gun.pickupId;
+                    touch=gun.other==pilot.l?0:1;input=focus+15;
+                }
+            }
+            if(world.deep&&(waitPump==focus&&world.Cold(focus)||heldWorker==focus&&world.Following(focus-2))){input=-1;touch=-1;}
             if(focus>=9&&focus<13&&touch>=0&&(touch==0?pilot.l:pilot.r).grab&&!pilot.l.first){
                 heldHand=touch;heldRescue=focus-9;input=16+heldRescue;
             }
         }
         touchingHand=touch;
-        scene.button=!world.deep&&input<=3?input:-1;
+        scene.button=!world.deep&&input<=3&&!(input==3&&world.AdultDown)?input:-1;
         if(Leader)host.Control(Slot,input);
         else if(input!=lastTask||input>=0&&(sendIn-=dt)<=0){
             sendIn=.093f;net.SendAction("use",input.ToString());
         }
         if(input>=0){
             if(input!=lastTask){
-                if(!world.deep||input<2||input>3)sound.UI("latch",.519f);
+                if(input>=20)sound.UI("latch",.184f,1.35f);
+                else if(!world.deep||input<2||input>3)sound.UI("latch",.519f);
                 lastPing=0;
             }
             if((lastPing-=dt)<0){(touch==1?pilot.r:pilot.l).Pulse(input!=lastTask?.33f:.139f,.049f);lastPing=.156f;}
@@ -498,8 +558,15 @@ public partial class Operation {
         if(world.phase!=Phase.Field)return;
         int id=Slot;
         if(lastFill!=world.fills[id]){
-            lastFill=world.fills[id];gun.Resupply();ui.Show("MAGAZINES REPLENISHED",2);
-            sound.UI("seat",.765f);pilot.l.Pulse(.336f);
+            lastFill=world.fills[id];
+            if(lastFill>0&&world.singleFill[id]==lastFill){
+                bool topped=gun.TopOff(packedId);
+                ui.Show(topped?"MAGAZINE FULL    /    "+gun.heldCount:"KEEP HOLD UNTIL IT CLICKS",1.714f);
+                packedId=-1;
+            }else{
+                gun.Resupply();ui.Show("MAGAZINES REPLENISHED",2);
+                sound.UI("seat",.765f);pilot.l.Pulse(.336f);
+            }
         }
         if(world.health[id]<lastDamage){
             weather.hurt=1;sound.UI("gasp",.881f);pilot.r.Pulse(.616f,.125f);pilot.l.Pulse(.591f,.142f);
@@ -512,12 +579,17 @@ public partial class Operation {
             ice=world.ice;
             sound.UI("confirm",.734f);ui.Show(world.Objective,4.222f);pilot.l.Pulse(.36f,.136f);
         }
-        if(world.lure!=oldLure){
+        if(previousKill!=world.AdultDown){
+            previousKill=world.AdultDown;
+            if(previousKill)ui.Show("ADULT DOWN    /    "+world.Objective,4.1f);
+        }
+        if(world.lure!=oldLure&&!world.AdultDown){
             oldLure=world.lure;sound.Play("alarm",Plan.Switch,.754f);ui.Show(world.Objective,3.39f);
         }
         if(previousLatch!=world.trapped){
-            previousLatch=world.trapped;sound.Play("gate",Plan.Trap,.929f);
-            ui.Show("ADULT CONTAINED    /    REGROUP AT THE TRUCK",4.734f);
+            previousLatch=world.trapped;
+            if(world.AdultDown)sound.UI("confirm",.72f);else sound.Play("gate",Plan.Trap,.929f);
+            ui.Show(world.AdultDown?"REMAINS TAGGED    /    REGROUP AT THE TRUCK":"ADULT CONTAINED    /    REGROUP AT THE TRUCK",4.734f);
         }
         for(int i=0;i<3;i++){
             var c=world.eggs[i];
@@ -538,7 +610,7 @@ public partial class Operation {
                 bool snap=!f.boot||GroundDistance(b.pos,color.pos)>1.91f;
                 color.pos=snap?b.pos:Vector3.Lerp(color.pos,b.pos,Damp(16,dt));
                 color.yaw=snap?b.yaw:Mathf.LerpAngle(color.yaw,b.yaw,Damp(16,dt));color.state=b.state;
-                color.gaze=b.gaze;color.eventId=b.eventId;color.speed=b.speed;color.flinch=b.flinch;color.hitSide=b.hitSide;color.hitHeight=b.hitHeight;color.age=b.age;
+                color.gaze=b.gaze;color.eventId=b.eventId;color.speed=b.speed;color.flinch=b.flinch;color.hitSide=b.hitSide;color.hitHeight=b.hitHeight;color.age=b.age;color.hp=b.hp;
                 f.Tick(color,dt,clock);
             }else f.Tick(b,dt,clock);
             CreatureCue(i,b,f,events[i]!=b.eventId);
@@ -617,7 +689,7 @@ public partial class Operation {
         if(world.Field)ShowSite(p.head,dt);
         else {BriefBoard();range.Tick(dt);officer.Tick(p.head,dt,world.phase==Phase.Briefing?world.time:clock,world.phase==Phase.Briefing);armory.UpdateHalos(p.head);}
         var adult=world.beings[0];
-        sound.Tick(dt,world.Field,world.phase==Phase.Field,p.head,adult.pos,adult.Hostile,world.trapped,world.health[id],world.ice,
+        sound.Tick(dt,world.Field,world.phase==Phase.Field,p.head,adult.pos,adult.Hostile,world.trapped||world.AdultDown,world.health[id],world.ice,
             world.lure>0&&!world.trapped,world.phase==Phase.Briefing);
         signals.Update(dt,world,p.head,p.headRot,id);
         ui.call=Yard.Underground&&shiftRadio!=null&&string.IsNullOrEmpty(signals.subtitle)?shiftRadio.words:signals.subtitle;ui.subtitles=pilot.captions;

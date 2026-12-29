@@ -10,11 +10,14 @@ public partial class Operation {
     SurgeonScene colony;
     RouteGrid farmGrid,waterGrid;
     int attended,safe,fixtureAim=-1,heldRescue=-1,heldHand=-1;
+    int heldWorker=-1;
+    readonly int[] guideSeen={-1,-1};
+    readonly bool[] wasWaiting=new bool[2];
     float impactAfter;
     int shotSerial;
     bool followProne;
     Vector3 lastProne;
-    readonly float[] canTrip=new float[4];
+    readonly float[] canTrip=new float[4],seenVent=new float[2],pairedClick=new float[2];
     partial void PatientStart();
     partial void PatientTick(float dt);
     Texture2D farmPaper,stationPaper;
@@ -30,6 +33,7 @@ public partial class Operation {
     }
 
     void LoadSite(bool field){
+        if(!field)enemyFluid?.Clear();
         // Stop the old collision set before building walkable cells. Both sites
         // use the same tracking-space origin for the four network slots.
         officer.deep=world.deep;
@@ -58,10 +62,14 @@ public partial class Operation {
         Physics.SyncTransforms();
     }
     void ResetSite(){
+        EnterFluids();
         ResetPullout();
         shotSerial=0;followProne=false;
         attended=world.aided;safe=world.boarded;
+        for(int k=0;k<2;k++)pairedClick[k]=seenVent[k]=world.ventAt[k];
         heldRescue=heldHand=fixtureAim=-1;
+        heldWorker=-1;
+        for(int j=0;j<2;j++){guideSeen[j]=world.escort[j];wasWaiting[j]=world.Waiting(j);}
         shiftRadio?.Reset();
         if(world.deep)drain.Reset();else scene.Reset();
         for(int j=0;j<4;j++)canTrip[j]=0;
@@ -73,27 +81,64 @@ public partial class Operation {
             Creatures(dt);
             farm.StepFixtures(eyePosition,world.fixtures,dt,world.run,world.time);
             farm.UpdateHalos(eyePosition);
+            ShowFluids(eyePosition,dt);
             return;
         }
-        for(int j=0;j<2;j++)drain.Progress(j,world.chill[j]);
+        for(int j=0;j<2;j++){drain.Progress(j,world.chill[j]);drain.Pressure(world,j);}
         drain.Tick(eyePosition,world.time,dt,world.pumps,world.blackout);
         sound.Waterline(drain);
         colony.Tick(world,eyePosition,dt);
+        ShowFluids(eyePosition,dt);
         PatientTick(dt);
     }
     void WaterCues(){
+        for(int k=0;k<2;k++){
+            float vent=world.ventAt[k];
+            if(pairedClick[k]==vent||world.time-vent<.63f)continue;
+            pairedClick[k]=vent;
+            var remote=LowWater.Pumps[1-k];
+            if(LowWater.LineSag(world,1-k)>.82f&&GroundDistance(pilot.p.head,remote)<2.78f)
+                sound.Play("snap",remote+new Vector3(.13f,.194f,-.081f),.294f,.827f,3.38f);
+        }
+        for(int k=0;k<2;k++)if(seenVent[k]!=world.ventAt[k]){
+            seenVent[k]=world.ventAt[k];
+            if(!world.Venting(k)||world.time-world.ventAt[k]>.86f)continue;
+            var point=LowWater.Pumps[k];var sump=LowWater.ReliefDrain(k);
+            sound.Play("bleedValve",point,.857f,k==0?.931f:1.089f,21);
+            sound.Play("sumpRush",sump,.782f,k==0?.801f:.89f,25);
+            if(GroundDistance(pilot.p.head,point)<2.12f){
+                (touchingHand==1?pilot.r:pilot.l).Pulse(.53f,.157f);waitPump=k;
+            }
+            ui.Show(k==0?"INTAKE VENT OPEN    /    MOVE CLEAR":"RELAY VENT OPEN    /    MOVE CLEAR",2.61f);
+        }
         if(ice!=world.ice){
             for(int j=0;j<2;j++)if(world.Cold(j)&&(ice&(1<<j))==0){
                 sound.Play("ignition",LowWater.Pumps[j],.88f,j==0?.957f:1.04f,27);
                 var pump=LowWater.Pumps[j];
                 sound.Play("bleedValve",pump+new Vector3(j==0?-.49f:.49f,-.37f,-.02f),.523f,j==0?.973f:1.021f,11.8f);
                 sound.Play("sumpRush",pump+new Vector3(j==0?-.61f:.61f,-1.08f,-.33f),.36f,j==0?1:.872f,15.6f);
-                if(GroundDistance(pilot.p.head,pump)<2) (touchingHand==1?pilot.r:pilot.l).Pulse(.54f,.19f);
+                if(GroundDistance(pilot.p.head,pump)<2){
+                    (touchingHand==1?pilot.r:pilot.l).Pulse(.54f,.19f);
+                    if(lastTask==j||PressPad(j)>=0)waitPump=j;
+                }
             }
             ui.Show(world.Objective,3.45f);ice=world.ice;
         }
+        for(int j=0;j<2;j++){
+            int guide=world.escort[j];bool holding=world.Waiting(j);
+            if(world.Following(j)&&((attended&(1<<j))!=0)&&(guideSeen[j]!=guide||wasWaiting[j]!=holding)){
+                var man=world.evac[j];string label=j==0?"VOSS":"HALE";
+                if(guide==Slot||guideSeen[j]==Slot||GroundDistance(pilot.p.head,man)<3.6f)
+                    ui.Show(label+(holding?"   /   WAITING    9 s":guide==Slot?"   /   FOLLOWING YOU":"   /   WITH OPERATOR 0"+(guide+1)),2.36f);
+                if(lastTask==j+2)heldWorker=j+2;
+                sound.Play("webbing1",man+Vector3.up*1.181f,.411f,.94f,6);
+                if(guide==Slot&&lastTask==j+2)(touchingHand==1?pilot.r:pilot.l).Pulse(.291f,.081f);
+            }
+            guideSeen[j]=guide;wasWaiting[j]=holding;
+        }
         if(attended!=world.aided||safe!=world.boarded){
             bool returning=safe!=world.boarded;
+            if(!returning&&(lastTask==2||lastTask==3))heldWorker=lastTask;
             int bits=returning?safe^world.boarded:attended^world.aided;
             string name=bits==1?"VOSS":bits==2?"HALE":"BOTH WORKERS";
             ui.Show(world.boarded==3?"BOTH MEN IN LIFT    /    REGROUP":name+(returning?"   /   IN LIFT":"   /   FOLLOWING"),3.74f);
@@ -163,6 +208,12 @@ public partial class Operation {
             // Touch the rendered dressing or support the shoulder as before.
             // Leave a larger release margin for the injured arm's movement.
             var man=shift[k-2];
+            if(world.Following(k-2)){
+                if(man==null)return -1;
+                Vector3 chest=man.position+Vector3.up*1.244f;
+                if(Vector3.Distance(hand,chest)<(retain?.383f:.294f)||Vector3.Distance(hand,man.Wound)<(retain?.255f:.189f))return i;
+                return -1;
+            }
             if(man!=null){
                 var point=man.Wound;
                 float radius=retain?.254f:.173f;

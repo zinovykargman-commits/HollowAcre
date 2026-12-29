@@ -82,12 +82,12 @@ public sealed partial class LowWater {
         float speed=SmoothStep(0,1,InverseLerp(.023f,.758f,t));
         rotation[index]=Repeat(rotation[index]+dt*speed*(index==0?531f:568f),360);
         coolers[index].localRotation=Quaternion.AngleAxis(rotation[index],Z);
-        float pressure=MainPressure(t,index);
+        float pressure=MainPressure(t,index)*Lerp(.26f,1,recharge[index])*(1-.391f*crossFeed[index]);
         for(int j=0;j<2;j++){
             var part=needles[2*j+index];
             if(!part.spindle)continue;
             float demand=j==0||index==1?.103f:.024f;
-            if(on)demand=j==0||index==1?pressure:MainCurrent(t,index);
+            if(on)demand=j==0||index==1?pressure:MainCurrent(t,index)*(1+.173f*crossFeed[index]);
             part.dial=restart?demand:MoveTowards(part.dial,demand,dt*(j==1?4.163f:1.426f));
             float vibrate=on?1.21f*Sin(12.636f*clock+index*2+j)+.511f*Sin(21.07f*clock+index+j):0;
             part.spindle.localRotation=Quaternion.AngleAxis((part.atRest-part.dial)*270+vibrate,Z);

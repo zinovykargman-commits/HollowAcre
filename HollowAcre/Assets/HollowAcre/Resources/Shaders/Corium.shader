@@ -14,6 +14,13 @@ Shader "Acre/Corium" {
  #include "BeamCut.cginc"
 
  sampler2D _Corium;
+ float4 _WoundA,_WoundB,_WoundC;
+ half stainAt(float3 x,float4 mark){
+    float3 offset=x-mark.xyz;
+    offset.xz*=1.153;
+    offset.y*=offset.y<0.?.738:1.13;
+    return mark.w>0.?saturate(1.-dot(offset,offset)*mark.w):0.;
+ }
  sampler2D _Occluders;
  float4 _Haze,_SunDir,_Emergency,_ShotPosition;
  float _LastSight;
@@ -24,6 +31,7 @@ Shader "Acre/Corium" {
     half3 normal:NORMAL;
     half4 color:COLOR;
     float2 uv:TEXCOORD0;
+    float3 rest:TEXCOORD1;
     UNITY_VERTEX_INPUT_INSTANCE_ID
  };
  struct SkinSample {
@@ -33,6 +41,7 @@ Shader "Acre/Corium" {
     float2 uv:TEXCOORD2;
     half4 tint:COLOR0;
     half3 bounce:TEXCOORD3;
+    float3 rest:TEXCOORD4;
     UNITY_VERTEX_OUTPUT_STEREO
  };
  half flash(float4 origin,float4 axis,float4 reach,float3 world,half3 normal){
@@ -51,6 +60,7 @@ Shader "Acre/Corium" {
     float3 p=mul(unity_ObjectToWorld,v.pos).xyz;
     o.world=p;
     o.uv=v.uv;
+    o.rest=v.rest;
     o.normal=UnityObjectToWorldNormal(v.normal);
     o.tint=half4(GammaToLinearSpace(v.color.rgb),v.color.a);
     half roof=saturate(o.normal.y*.42+.58);
@@ -100,6 +110,17 @@ Shader "Acre/Corium" {
     tissue*=1.-half3(.09,.561,.431)*(blood*blush);
     tissue*=1.-half3(.521,.381,.202)*(vein*blush);
     half damp=saturate(.196+(pore.r-.5)*.79+(.478-root.r)*.871+glaze*.845);
+    // Let the spray leave an irregular dark centre and a thinner wet halo.
+    // Both noise fields were already sampled for the skin's pore response.
+    [branch] if(_WoundA.w>0.){
+        half stain=max(stainAt(i.rest,_WoundA),max(stainAt(i.rest,_WoundB),stainAt(i.rest,_WoundC)));
+        half fleck=stain*(1.38+2.76*(root.r-.54)+2.18*(pore.a-.5)+1.754*(pore.r-.54));
+        half wet=smoothstep(.36,.79,fleck)*translucent;
+        half3 deposit=lerp(half3(.146,.007,.003),half3(.017,.0014,.001),smoothstep(.71,1.44,fleck));
+        tissue=lerp(tissue,tissue*half3(.866,.297,.232),smoothstep(.119,.51,fleck)*translucent);
+        tissue=lerp(tissue,deposit*(.68+.62*root.r),wet);
+        damp=lerp(damp,.927,wet);
+    }
     // Reflective points are embedded in the iris and fall off at grazing angles.
     half nv=saturate(dot(N,V));
     half fresnel=1.-nv;

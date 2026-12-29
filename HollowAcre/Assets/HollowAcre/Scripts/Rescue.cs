@@ -14,12 +14,27 @@ public partial class Simulation {
     void PumpTasks(float dt){
         var w=state;
         for(int k=0;k<2;k++){
-            if(w.Cold(k))continue;
+            if(w.Cold(k)){
+                // The original priming hold is consumed. Re-press at working
+                // pressure to dump the line, leaving 24 s to build it back up.
+                if(w.CanVent(k)&&claims[k]>0){
+                    w.ventHold[k]=Min(1,w.ventHold[k]+dt/.851f);
+                    if(w.ventHold[k]>=1){
+                        w.ventHold[k]=0;w.ventAt[k]=w.time;w.vents++;
+                        w.lineReady[k]=w.time+Mission.PressureCycle;
+                        w.noise=LowWater.ReliefDrain(k);w.noiseUntil=w.time+Mission.VentLife;
+                        for(int s=0;s<4;s++)if(action[s]==k)action[s]=-1;
+                    }
+                }else w.ventHold[k]=MoveTowards(w.ventHold[k],0,dt*2.5f);
+                continue;
+            }
             if(claims[k]>0){
                 w.chill[k]=Min(1,w.chill[k]+dt*(1+.34f*(claims[k]-1))/(w.blackout?4.94f:3.3f));
                 w.noise=LowWater.Pumps[k];w.noiseUntil=w.time+3.5f;
                 if(w.chill[k]>=1){
                     w.ice|=1<<k;w.alert=Max(8,w.alert);w.noiseUntil=w.time+6;
+                    w.lineReady[k]=w.time+3.06f;
+                    for(int s=0;s<4;s++)if(action[s]==k)action[s]=-1;
                 }
             }else w.chill[k]=MoveTowards(w.chill[k],0,dt*.163f);
         }
@@ -31,9 +46,24 @@ public partial class Simulation {
                 int count=claims[j+2];
                 w.firstAid[j]=Clamp01(w.firstAid[j]+dt*(count>0?(.375f+.12f*(count-1)):-.16f));
                 if(w.firstAid[j]<1)continue;
-                w.aided|=bit;w.escort[j]=worker[j+2];rising[j]=1.16f;
+                w.aided|=bit;w.escort[j]=worker[j+2];rising[j]=1.16f;w.guideReady[j]=w.time+1.79f;
             }
             if((rising[j]-=dt)>0)continue;
+            // One operator owns each hold. A teammate takes the lead by
+            // addressing the worker directly. The current guide can ask
+            // them to stay quiet briefly while a passage is cleared.
+            if(w.CanGuide(j)&&claims[j+2]>0){
+                int caller=worker[j+2];
+                if(w.givingOrder[j]!=caller){w.givingOrder[j]=caller;w.guideHold[j]=0;}
+                w.guideHold[j]=Min(1,w.guideHold[j]+dt/.561f);
+                if(w.guideHold[j]>=1){
+                    bool wait=!w.Waiting(j)&&w.escort[j]==caller;
+                    w.quietUntil[j]=wait?w.time+9.0f:0;
+                    w.escort[j]=caller;w.guideReady[j]=w.time+1.37f;
+                    routeDue[j]=0;w.guideHold[j]=0;w.givingOrder[j]=-1;
+                    for(int c=0;c<4;c++)if(action[c]==j+2)action[c]=-1;
+                }
+            }else {w.guideHold[j]=0;w.givingOrder[j]=-1;}
             Escort(j,dt);
         }
     }
@@ -49,9 +79,12 @@ public partial class Simulation {
                 float d=GroundDistance(from,team[i].root);
                 if(d<near){id=i;near=d;}
             }
-            w.escort[j]=id;routeDue[j]=0;
+            w.escort[j]=id;w.quietUntil[j]=0;routeDue[j]=0;
         }
         if(id<0)return;
+        if(w.Waiting(j)&&GroundDistance(from,LowWater.Exit)>4.52f){
+            walkSpeed[j]=0;routeDue[j]=0;return;
+        }
         // In the last bay continue through the threshold independently. This
         // avoids a follower stopping just outside because the leader is inside.
         bool home=GroundDistance(team[id].root,LowWater.Exit)<4.86f||GroundDistance(from,LowWater.Exit)<3.08f;

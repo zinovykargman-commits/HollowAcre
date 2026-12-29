@@ -48,7 +48,7 @@ public partial class Operation {
         int written=0,cursor=0,stage=-1;
         var timing=new[]{0,240,489,781,1077,1278,1551};
         var head=At(-2.34f,3.38f,-5);
-        using(var file=rushes||mixing?null:File.Create(Path.Combine(path,"station.rgb")))
+        using(var file=rushes||mixing?null:new FrameTake(path,"station"))
         using(var audio=rushes?null:File.Create(Path.Combine(path,"station.pcm"))){
             for(int i=0;i<timing[timing.Length-1];i++){
                 if(i==timing[stage+1]){
@@ -92,8 +92,8 @@ public partial class Operation {
                     var at=At(.818f-.58f*u,1.562f-.038f*u,-78.641f+u*1.196f);
                     CrewLens(at,At(.477f-.74f*u,1.735f-.292f*u,-75.46f),35+1.45f*u);
                 }else if(stage==1){
-                    var at=At(-.124f+.34f*u,1.598f+.014f*Sin(10.38f*t),-20.853f+t*1.77f);
-                    CrewLens(at,At(-.946f+1.73f*Sin(t*.842f),1.76f+.819f*Sin(t*.817f),-6),58.24f);
+                    var at=At(-.124f+.34f*u,1.598f+.033f*EaseAt(t,.3f,3.28f),-20.853f+t*1.77f);
+                    CrewLens(at,At(-.68f+1.16f*Band(t,.1f,1.37f,1.84f,4.3f),1.72f+.44f*Band(t,.37f,1.84f,2.211f,4.51f),-6),58.24f);
                     var p=At(-.889f-.14f*Max(t-1,0),0,-18.481f+t*1.885f);
                     var b=At(1.279f-.239f*Sin(.85f*t),0,-17.631f+t*1.987f);
                     WalkIntoYard(partner,p,-6,at,1,t);WalkIntoYard(wing,b,5,at,2,t);
@@ -112,7 +112,7 @@ public partial class Operation {
                     float kneel=Band(t,.01f,.923f,3.54f,4.9f);
                     float rise=EaseAt(t,3.51f,4.791f);
                     var at=p+At(.582f-.274f*kneel,1.641f-.525f*kneel,-1.487f+.737f*kneel-.465f*rise);
-                    var look=p+At(.044f,.997f-.218f*kneel+.44f*rise,.038f);
+                    var look=p+At(.044f,1.008f-.225f*kneel+.444f*rise,.038f);
                     CrewLens(at,look,50.1f+7* kneel);
                     var dressing=shift[0].Wound;
                     var rest=pilot.l.pose.position;
@@ -121,7 +121,7 @@ public partial class Operation {
                     pilot.l.aim=pilot.l.pose.rotation=Quaternion.Euler(24,12,46);
                     pilot.l.squeeze=t>.817f&&t<3.77f?1:0;
                 }else if(stage==4){
-                    var at=At(-.017f+.173f*u,1.424f+.026f*Sin(t*10.71f),-14.38f-1.75f*t);
+                    var at=At(-.131f+.142f*u,1.424f+.029f*EaseAt(t,.33f,2.46f),-14.38f-1.75f*t);
                     CrewLens(at,At(.037f,1.056f,at.z+3.226f),49.1f);
                     var p=At(1.986f,0,-10.884f-1.768f*t);
                     WalkIntoYard(partner,p,181,at,1,t);

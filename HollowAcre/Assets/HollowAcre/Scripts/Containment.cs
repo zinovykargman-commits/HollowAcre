@@ -7,7 +7,7 @@ namespace HollowAcre {
 public sealed class Containment {
     static readonly Vector3 X=Vector3.right,Y=Vector3.up,Z=Vector3.forward;
     readonly Transform[] loose=new Transform[3],looseShade=new Transform[3],glow=new Transform[3],lever=new Transform[3],clusters=new Transform[3];
-    readonly Material[] shells=new Material[3];
+    readonly Material[] shells=new Material[3],laidSkin=new Material[3];
     readonly Renderer[] switchTop=new Renderer[3];
     readonly TextMesh[] labels=new TextMesh[3];
     readonly Transform gate;
@@ -81,7 +81,8 @@ public sealed class Containment {
             Gauge(i,labels[i],.293f);
             var looseEgg=loose[i]=Node("Laid",farm);
             looseEgg.localScale=new Vector3(.186f,.289f,.18f);
-            Draw(looseEgg,surface,Art.flesh);
+            laidSkin[i]=new Material(Art.flesh){name="Clutch / loose shell "+i};
+            Draw(looseEgg,surface,laidSkin[i]);
             looseShade[i]=SoftShadow(farm,.68f,.51f);
         }
         // The shutter is retracted into the gantry until the operator closes the gate.
@@ -157,7 +158,7 @@ public sealed class Containment {
     public void Tick(Mission w,Vector3 eye,float dt,Specimen adult){
         for(int i=0;i<4;i++)travel[i]=MoveTowards(travel[i],button==i?1:0,dt*17.6f);
         gateCap.localPosition=Pad(3)+Z*(.012f+.0115f*travel[3]);
-        Paint(gateFace,w.trapped?coldColor:w.ice!=7?new Color(.38f,.137f,.081f):w.lure==0||w.Inside?hotColor:Hex("e3402a"));
+        Paint(gateFace,w.AdultDown?new Color(.127f,.087f,.068f):w.trapped?coldColor:w.ice!=7?new Color(.38f,.137f,.081f):w.lure==0||w.Inside?hotColor:Hex("e3402a"));
         handoff.Present(w,adult,traveler);
         for(int i=0;i<3;i++){
             bool cold=w.Cold(i);float amount=w.chill[i];
@@ -196,20 +197,21 @@ public sealed class Containment {
                 plume[i].SetVector(Flow,data);
             }
             handoff.Move(i,w,adult,loose[i],looseShade[i],dt);
+            if(w.eggs[i].live)laidSkin[i].SetFloat(Rime,w.eggs[i].frost);
         }
         previous=w.ice;
-        if(w.trapped){
+        if(w.trapped&&!w.AdultDown){
             if(!gate.gameObject.activeSelf)gate.gameObject.SetActive(true);
             close=Min(1,close+dt*1.746f);gate.position=Y*(3.285f*(1-close*close));
         }
-        string prompt=w.trapped?"SEALED":w.ice!=7?"OFFLINE":w.lure==0?"ACTIVATE LURE":w.Inside?"CLOSE GATE":"CALLING";
-        Indicate(3,w.trapped?1:w.gate);
-        Change(trapName,prompt);trapName.color=Hex(w.trapped?Mint:Amber);
+        string prompt=w.AdultDown?"OFFLINE":w.trapped?"SEALED":w.ice!=7?"OFFLINE":w.lure==0?"ACTIVATE LURE":w.Inside?"CLOSE GATE":"CALLING";
+        Indicate(3,w.AdultDown?0:w.trapped?1:w.gate);
+        Change(trapName,prompt);trapName.color=Hex(w.trapped&&!w.AdultDown?Mint:Amber);
         for(int i=0;i<2;i++){
             var f=warnings[i];bool glowOn=!w.trapped&&w.lure>0&&Sin(w.time*8+i*3.14f)>.06f;
             if(f.gameObject.activeSelf!=glowOn)f.gameObject.SetActive(glowOn);if(glowOn)Face(f,eye);
         }
-        beam.gameObject.SetActive(w.trapped);if(w.trapped)Face(beam,eye);
+        beam.gameObject.SetActive(w.trapped&&!w.AdultDown);if(beam.gameObject.activeSelf)Face(beam,eye);
     }
 }
 }

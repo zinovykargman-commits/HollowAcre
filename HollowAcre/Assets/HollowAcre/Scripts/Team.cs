@@ -135,6 +135,7 @@ public partial class Teammate {
         bool held=(p.flags&Suit.Stowed)==0;
         float press=((p.flags>>(lh?24:28))&15)/15f;
         v.mag.localPosition=v.well.localPosition+(withdraw?v.withdraw*(Mathf.Clamp01(p.pitch)*v.removeLength):Vector3.zero);
+        if((p.flags&Suit.SeatedMag)!=0)v.DisplayLoad(p.ammo-((p.flags&Suit.Charged)!=0?1:0));
         v.Render(p.gunPos,p.gunRot,held?press:0,(p.flags&Suit.Lock)!=0?1:kick,withdraw?0:p.pitch,(p.flags&Suit.SeatedMag)!=0,p.ammo!=0,eye);
         for(int j=0;j<3;j++){
             var t=supplies[i,j];bool on=(p.mags&(1<<j))!=0&&d<9;

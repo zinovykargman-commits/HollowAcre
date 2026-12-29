@@ -15,6 +15,8 @@ public sealed class GunView {
     readonly Transform slide,bolt,dot,round;
     readonly MeshFile parts,distant;
     bool compact;
+    int lastVisible=-1;
+    readonly MeshFilter installed;
     public GunView(int id,Transform parent){
         longgun=id==2;
         parts=MeshFile.Read(longgun?"Arms/Carbine":"Arms/Pistol");
@@ -24,6 +26,7 @@ public sealed class GunView {
         m.Parent("Round","Magazine");m.Parent("MagBase","Magazine");
         mag=m["Magazine"];well=m["MagWell"];rest=m["Offhand"];
         baseplate=m["MagBase"];round=m["Round"];
+        installed=round.GetComponent<MeshFilter>();
         slide=m[longgun?"ChargingHandle":"Slide"];
         bolt=m[longgun?"Bolt":"Slide"];lever=m["Trigger"];
         pull=m["SlidePull"];action=m["BoltRelease"];ejection=m["Ejection"];sight=m["Sight"];
@@ -52,11 +55,16 @@ public sealed class GunView {
         lever.localRotation=Quaternion.Euler(Mathf.Clamp01(trigger)*14,0,0);
         m.Show("Magazine",attached);m.Show("Round",hasRounds);
     }
+    public void DisplayLoad(int rounds){
+        if(compact||rounds<=0||rounds==lastVisible)return;
+        lastVisible=rounds;
+        installed.sharedMesh=MagazineWindow.Gauge(longgun?2:1,rounds);
+    }
     public void Detail(float distance){
         float threshold=Art.Quest2?1.44f:1.97f;
         bool useWorld=distance>threshold+(compact?-.206f:.206f);
         if(useWorld==compact)return;
-        compact=useWorld;
+        compact=useWorld;lastVisible=-1;
         foreach(var piece in parts.pieces){
             if(!piece.mesh)continue;
             m[piece.key].GetComponent<MeshFilter>().sharedMesh=compact?distant[piece.key].mesh:piece.mesh;
@@ -146,6 +154,15 @@ public sealed partial class Sidearm {
     public bool handling=>held!=Hold.Free;
     public bool handlingMag=>held==Hold.Mag||held==Hold.Withdraw;
     public bool heldMag=>held==Hold.Mag;
+    public bool partialMag=>heldMag&&heldCount>0&&heldCount<capacity&&!captured;
+    public int pickupId {get;private set;}
+    bool rejectedEmpty;
+    public bool TopOff(int request){
+        if(request!=pickupId||!partialMag)return false;
+        heldCount=capacity;MagazineWindow.Apply(heldObject,weapon,heldCount);other.Pulse(.311f,.061f);
+        Mechanism("latch",.357f,1.225f);
+        return true;
+    }
     public bool automatic=>weapon==Carbine;
     #if ACRE_QA
     public void PrepareLastRound(){rounds=0;chamber=true;}
@@ -244,8 +261,11 @@ public sealed partial class Sidearm {
         ShowPouches();
     }
     void ShowPouches(){
-        for(int i=0;i<2;i++)for(int j=0;j<3;j++)
-            spareVisuals[i,j].gameObject.SetActive(weapon==i+1&&reserves[j]>0);
+        for(int i=0;i<2;i++)for(int j=0;j<3;j++){
+            bool visible=weapon==i+1&&reserves[j]>0;
+            spareVisuals[i,j].gameObject.SetActive(visible);
+            if(visible)MagazineWindow.Apply(spareVisuals[i,j],weapon,reserves[j]);
+        }
     }
     void Mechanism(string clip,float gain=1,float pitch=1){
         sound?.UI(clip,gain,pitch);
@@ -267,10 +287,11 @@ public sealed partial class Sidearm {
         return slot;
     }
     void Carry(int count,Vector3 initial,Quaternion rotation){
+        pickupId++;rejectedEmpty=false;
         held=Hold.Mag;heldCount=count;captured=false;magTravel=0;
         var mag=heldObject;
         mag.SetPositionAndRotation(initial,rotation);mag.gameObject.SetActive(true);
-        mag.GetChild(0).gameObject.SetActive(count>0);
+        MagazineWindow.Apply(mag,weapon,count);
         other.Pulse(.235f);
     }
     void Drop(int n,Vector3 p,Quaternion q,Vector3 velocity){
@@ -297,6 +318,7 @@ public sealed partial class Sidearm {
         int s=Slot(other.pose.position,false);
         if(s>=0 && heldCount>0) {
             reserves[s]=heldCount;Mechanism("latch",.52f,1.28f);ShowPouches();
+            other.Pulse(.197f+.138f*heldCount/capacity,.039f);
         } else Drop(heldCount,heldObject.position,heldObject.rotation,Vector3.ClampMagnitude(otherSpeed,4f)-Y*.18f);
         held=Hold.Free;heldCount=0;captured=false;heldObject.gameObject.SetActive(false);
     }
@@ -305,7 +327,8 @@ public sealed partial class Sidearm {
         rounds=heldCount;heldCount=0;held=Hold.Free;seated=true;rig.AttachedMagazine(true);
         captured=false;heldObject.gameObject.SetActive(false);view.mag.localPosition=view.well.localPosition;
         Mechanism("seat",.9f,automatic?.89f:1.11f);
-        other.Pulse(.55f,.062f);primary.Pulse(.33f);
+        float fill=(float)rounds/capacity;
+        other.Pulse(.308f+.249f*fill,.036f+.029f*fill);primary.Pulse(.246f+.087f*fill);
     }
     void Feed(){
         if(!chamber&&rounds>0&&seated){rounds--;chamber=true;}
@@ -344,7 +367,9 @@ public sealed partial class Sidearm {
             Carry(count,actor.slots[slot].position,actor.slots[slot].rotation);
             Mechanism("latch",.46f,1.155f);
         } else if(off<(automatic?.213f:.154f)){
-            held=Hold.Guard;other.Pulse(.18f);
+            held=Hold.Guard;
+            // A short seating detent, distinct from the longer magazine catch.
+            other.Pulse(automatic?.283f:.216f,automatic?.027f:.021f);
         } else {
             for(int i=0;i<dropMax;i++){
                 var obj=dropModel[weapon-1,i];
@@ -419,6 +444,13 @@ public sealed partial class Sidearm {
             mag.SetPositionAndRotation(Vector3.Lerp(mag.position,heldPos,ease),Quaternion.Slerp(mag.rotation,targetRot,ease));
             // The support hand and the replicated pose wrap the visible box.
             p.left=mag.position-mag.rotation*offset;p.leftRot=mag.rotation;
+            // Warn before the operator releases an empty magazine. It drops
+            // to the floor instead of silently turning into a spare.
+            if(heldCount==0){
+                bool rejected=Slot(l.pose.position,false)>=0;
+                if(rejected&&!rejectedEmpty){l.Pulse(.396f,.083f);Mechanism("empty",.32f,.756f);}
+                rejectedEmpty=rejected;
+            }
             if(!l.grab)ReleaseSpare();
         } else if(supporting){
             p.left=automatic?v.rest.position-v.root.up*.012f-v.root.right*(.004f*side):v.rest.position-v.root.right*(.026f*side)-v.root.up*.019f;
@@ -436,7 +468,7 @@ public sealed partial class Sidearm {
         recoilV+=(automatic?92:191)*(supporting?.58f:1);
         jiggle=UnityEngine.Random.Range(-1f,1f);bump=automatic?.022f:.029f;
         primary.Pulse(automatic?.758f:.897f,.066f);if(supporting)other.Pulse(.312f);
-        sound?.UI(automatic?"carbine":"pistol",.926f,UnityEngine.Random.Range(.933f,1.055f));
+        sound?.UI(automatic?"carbine":"pistol",automatic?.689f:.926f,UnityEngine.Random.Range(.933f,1.055f));
         onCase?.Invoke(view.ejection.position,view.root.right,false,automatic);
         onShot?.Invoke(view.muzzle.position,view.root.forward,weapon);
     }

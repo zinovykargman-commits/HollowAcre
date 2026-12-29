@@ -4,7 +4,7 @@ using static HollowAcre.Art;
 using static HollowAcre.Kinetics;
 using static UnityEngine.Mathf;
 namespace HollowAcre {
-public enum BehaviourState { Inactive, Stalk, Listen, Chase, Windup, Strike, Recover, Retch, Stun, Lured, Contained, Emerging, Falling, Watch, Withdraw, Investigate }
+public enum BehaviourState { Inactive, Stalk, Listen, Chase, Windup, Strike, Recover, Retch, Stun, Lured, Contained, Emerging, Falling, Watch, Withdraw, Investigate, Breakout }
 // A shot uses the pose visible on the last frame. Never replicate these
 // samples or accept a hit location from a remote player.
 internal struct LimbPose {
@@ -41,12 +41,12 @@ public class Creature {
     internal const float NoseCue=.215f;
     internal bool SamplesAir=>gaze.y<.634f||(eventId&2)==0;
     internal float FirstSniff=>gaze.y<.634f?.486f:NoseCue;
-    public bool Hostile=>state==BehaviourState.Chase||state==BehaviourState.Windup||state==BehaviourState.Strike;
+    public bool Hostile=>state==BehaviourState.Breakout||state==BehaviourState.Chase||state==BehaviourState.Windup||state==BehaviourState.Strike;
     public void Enter(BehaviourState target){
         state=target;age=0;eventId++;sample=default;
     }
 }
-public sealed class Specimen {
+public sealed partial class Specimen {
     static readonly Vector3 X=Vector3.right,Y=Vector3.up,Z=Vector3.forward;
     static Material dermis;
     public static Material Tissue{
@@ -138,7 +138,7 @@ public sealed class Specimen {
     // Upper jaw and throat articulate from the actual dry vocal envelope.
     // Mechanically driven attack and retch poses reserve their own jaw travel.
     public void Voice(float amount){
-        if(amount<.002f||fixedStare)return;
+        if(amount<.002f||fixedStare||fallen!=null&&fallen.active)return;
         float freedom=Clamp01(1-call);
         jaw.localRotation*=Quaternion.Euler(amount*freedom*17.7f,amount*.623f,0);
         throat.localScale=new Vector3(1+.037f*amount,1,1+.052f*amount);
@@ -185,6 +185,7 @@ public sealed class Specimen {
     public Specimen(Transform parent,int id){
         model=MeshFile.Read("Art/Specimen").Spawn(parent,Tissue);
         var near=model.skin;
+        PrepareSkin();
         var far=distanceSkin=Node("Distance skin",near.transform.parent,near.transform.localPosition).gameObject.AddComponent<SkinnedMeshRenderer>();
         far.sharedMesh=MeshFile.Read("Art/WorldSpecimen")["Skin"].mesh;
         far.sharedMaterial=near.sharedMaterial;far.bones=near.bones;far.rootBone=near.rootBone;
@@ -225,7 +226,7 @@ public sealed class Specimen {
         bool far=distance>threshold+(simplified?-.82f:.82f);
         if(far!=simplified){model.skin.enabled=!far;distanceSkin.enabled=far;simplified=far;}
     }
-    public void Hide(){boot=false;model.Show(false);}
+    public void Hide(){ClearMarks();if(fallen!=null&&fallen.active)fallen.Reset();boot=false;model.Show(false);}
     float Chase(float a,float b,float k,float dt)=>boot?Mathf.Lerp(a,b,Damp(k,dt)):b;
     static float Pulse(float t,float on,float peak,float off){
         return t<peak?Ease((t-on)/(peak-on)):1-Ease((t-peak)/(off-peak));
@@ -423,7 +424,14 @@ public sealed class Specimen {
     public void Tick(Creature m,float dt,float clock,bool finalAttack=false){
         if(m==null||m.state==BehaviourState.Inactive){Hide();return;}
         model.Show(true);step=false;
+        bool down=m.state==BehaviourState.Falling;
+        if(fallen!=null&&fallen.active&&(!down||fallen.serial!=m.eventId||GroundDistance(old,m.pos)>1.78f)){
+            fallen.Reset();boot=false;
+        }
         bool reset=!boot||GroundDistance(old,m.pos)>1.78f;
+        // Keep the actual loaded pose. A late join without one first solves
+        // the skeleton below, then catches up the short local simulation.
+        if(down&&!reset){Fall(m,dt);return;}
         bool watch=m.state==BehaviourState.Watch;
         // Let a final step settle before locking the entire pose. Only the
         // actual ocular bones follow a visible target during this interval.
@@ -493,14 +501,16 @@ public sealed class Specimen {
         Recoil(m,dt,reset);
         float recoil=response.y,sideKick=response.x,headKick=response.z;
         listen=Chase(listen,m.state==BehaviourState.Listen?1:0,6.85f,dt);
-        charge=Chase(charge,brace?Ease(age/.56f):0,brace?14:8,dt);
+        bool breakout=m.state==BehaviourState.Breakout;
+        float coil=breakout?.777f*Pulse(age,0,.233f,.537f):0;
+        charge=Chase(charge,brace?Ease(age/.56f):coil,brace||breakout?16:8,dt);
         float release=sw?Ease((age+.031f)/.204f):wind?1-Ease(age/.527f):0;
         attack=Chase(attack,release,sw?48:13.5f,dt);
         if(brace||reset&&sw)aimLow=scale<.8f?0:InverseLerp(1.736f,.876f,m.gaze.y-root.position.y);
         if(!brace&&!sw&&!wind)aimLow=0;
         hurt=Chase(hurt,stunned?1-.46f*Ease(age/1.3f):0,stunned?14:4,dt);
         retch=Chase(retch,sick?Pulse(age,.24f,1.387f,2.316f):0,16,dt);
-        collapse=Chase(collapse,m.state==BehaviourState.Falling?Ease(age/.49f):m.state==BehaviourState.Emerging?1-Ease(age/.965f):0,22,dt);
+        collapse=Chase(collapse,m.state==BehaviourState.Emerging?1-Ease(age/.965f):0,22,dt);
         float heaveIn=sick?Pulse(age,.036f,.348f,.714f)+Pulse(age,.643f,.981f,1.283f):0;
         float expel=sick?Pulse(age,1.113f,1.385f,1.707f):0;
         float fold=sick?Pulse(age,.865f,1.39f,2.039f):0;
@@ -513,10 +523,14 @@ public sealed class Specimen {
         float pull=writhing?Pow(Clamp01(Sin(t*2.17f-.31f)),5):0;
         shiver=Chase(shiver,m.flinch,24,dt);
         call=Chase(call,Mathf.Max(0,attack+.31f*charge+retch+.46f*hurt+pull),18,dt);
-        float lapse=Pow(Clamp01(Sin(t*1.37f+.44f+.466f*Sin(t*.521f))),17)*Sin(t*21.84f+.734f);
-        float nervous=.86f+lapse*.31f;
+        // Once it has a visual target, the head follows only that bearing,
+        // posture and impacts. Keep the tiny idle startle out of pursuit.
+        float lapse=m.state==BehaviourState.Chase||breakout?0:
+            Pow(Clamp01(Sin(t*1.37f+.44f+.466f*Sin(t*.521f))),17)*Sin(t*8.16f+.734f)*.162f;
+        float stride=Clamp01(v*1.53f)*(1-Clamp01(probing+charge+attack+hurt+retch+shiver));
+        float neckBreath=breath*(1-.86f*stride);
         float lurch=attack*.135f-.103f*charge+pull*.071f+fold*.066f-.045f*recoil;
-        float sink=-.065f*low+.038f*high-.102f*aimLow*attack+.061f*heave-.112f*v-.173f*charge-.152f*attack-.241f*hurt-.53f*collapse-.059f*retch-.014f*heaveIn-.091f*fold-.073f*shiver;
+        float sink=-.065f*low+.038f*high-.102f*aimLow*attack+.039f*heave-.112f*v-.173f*charge-.152f*attack-.241f*hurt-.53f*collapse-.059f*retch-.014f*heaveIn-.091f*fold-.073f*shiver;
         // Keep the change of weight in the hips. Twisting the skull alone
         // makes a sniff read like the head is loose on the neck.
         sink-=.091f*probing+.177f*stoop;
@@ -524,7 +538,7 @@ public sealed class Specimen {
         if(!finalAttack)ArmRoom(root.position,forward,dt,reset);
         hips.localPosition=origin+Quaternion.Inverse(face)*wallLean+new Vector3(.092f*roll+.013f*Sin(t*1.42f)-.039f*sideKick+.028f*strikeSide*hook,sink+.011f*breath,lurch-.061f*v);
         hips.localRotation=Quaternion.Euler(2.26f*v+12*collapse,-9.83f*roll,5.36f*roll-2.25f*charge+1.872f*sideKick);
-        spine.localRotation=Quaternion.Euler(3.68f+6.7f*v+9.53f*charge+(8.34f+3.67f*aimLow)*attack-4.134f*retch+15.774f*fold-7.4f*heaveIn+15*hurt-4.78f*recoil+8*pull+25*collapse+1.64f*breath,
+        spine.localRotation=Quaternion.Euler(3.68f+6.7f*v+9.53f*charge+(8.34f+3.67f*aimLow)*attack-4.134f*retch+15.774f*fold-7.4f*heaveIn+15*hurt-4.78f*recoil+8*pull+25*collapse+1.64f*neckBreath,
             7.9f*roll-9.71f*strikeSide*wring+Sin(t*1.22f)*1.975f+6.91f*sideKick,1.72f*Sin(t*1.4f)+strikeSide*(6.7f*high-6.41f*low)-4.33f*roll+4.113f*sideKick+3.1f*fold);
         chest.localRotation=Quaternion.Euler(-4.06f+5*v-14.1f*charge+10.46f*attack+5.64f*retch+9.285f*fold-7.86f*shiver+4.88f*bite+4.1f*pull+23*collapse,
             9.1f*roll-15.26f*strikeSide*wring+2.3f*Sin(t*.659f)+9.213f*sideKick,2.8f*roll+6.1f*hurt-8.4f*strikeSide*attack+4.73f*fold+3.46f*sideKick);
@@ -568,15 +582,15 @@ public sealed class Specimen {
         glance=Chase(glance,target,listen>0?11:8.37f,dt);elevation=Chase(elevation,pitch,7.91f,dt);
         float cock=listen*Pulse(age,.133f,.592f,1.593f);
         float cockSide=Sin((t-age)*1.39f+phase*.44f)>.0f?1:-1;
-        tilt=Chase(tilt,17.43f*ear*testingSide+strikeSide*(10.87f*high-12.63f*low)+19.32f*cock*cockSide+3.57f*Sin(t*1.27f)+sideKick*13.5f+6.64f*lapse+8.47f*heaveIn,12.3f,dt);
-        throat.localRotation=Quaternion.Euler(-2.84f+10.2f*v-9.22f*charge+5.06f*attack-13.8f*retch+21.3f*fold-8.1f*heaveIn+16.67f*hurt+2.398f*breath-8.56f*headKick,glance*.282f-8.73f*sideKick,tilt*.17f);
-        nape.localRotation=Quaternion.Euler(-1.48f+2.12f*breath-11.6f*charge+13.6f*attack+9.33f*retch+9.62f*expel+7.26f*lapse-9.21f*headKick,glance*.36f-13.6f*sideKick,tilt*.37f);
+        tilt=Chase(tilt,17.43f*ear*testingSide+strikeSide*(10.87f*high-12.63f*low)+19.32f*cock*cockSide+1.32f*Sin(t*1.27f)+sideKick*13.5f+2.7f*lapse+8.47f*heaveIn,12.3f,dt);
+        throat.localRotation=Quaternion.Euler(-2.84f+10.2f*v-9.22f*charge+5.06f*attack-13.8f*retch+21.3f*fold-8.1f*heaveIn+16.67f*hurt+2.398f*neckBreath-8.56f*headKick,glance*.282f-8.73f*sideKick,tilt*.17f);
+        nape.localRotation=Quaternion.Euler(-1.48f+2.12f*neckBreath-11.6f*charge+13.6f*attack+9.33f*retch+9.62f*expel+3.1f*lapse-9.21f*headKick,glance*.36f-13.6f*sideKick,tilt*.37f);
         if(probing>0){
             throat.localRotation*=Quaternion.Euler(-7.53f*probing+3.7f*stoop-1.89f*drawAir,0,2.7f*ear*testingSide);
             nape.localRotation*=Quaternion.Euler(-5.12f*probing+2.3f*stoop,0,3.93f*ear*testingSide);
         }
         head.rotation=lookRotation=face*Quaternion.Euler(3.1f+elevation-18.4f*charge+6.51f*attack+16.71f*hurt+11.4f*retch+5.18f*expel-9.32f*heaveIn+2.49f*lapse-13.28f*shiver-24.66f*headKick+31*collapse,
-            glance+1.44f*Sin(t*2.41f)+3.81f*lapse-24.81f*sideKick,tilt+1.67f*Sin(t*4.17f)*nervous+strikeSide*attack*14.2f);
+            glance+.43f*Sin(t*1.41f)+1.64f*lapse-24.81f*sideKick,tilt+.43f*Sin(t*1.13f)+strikeSide*attack*14.2f);
         jaw.localRotation=Quaternion.Euler(1.18f+1.02f*breath+Min(49.2f,36.2f*call+15.8f*fold+6.42f*headKick-17.33f*bite)+Abs(lapse)*5.07f,1.48f*Sin(t*3.25f),1.38f*call);
         // The reflective points acquire a target before the heavy neck can catch up.
         float reflex=Repeat(t+1.48f+.34f*Sin(.57f*t),6.81f);
@@ -593,13 +607,14 @@ public sealed class Specimen {
         // foot. Correct the base of the skull, never the viewer's camera.
         var center=head.position;
         var natural=Quaternion.Inverse(face)*(center-root.position)/scale;
-        bool walking=m.state==BehaviourState.Stalk||m.state==BehaviourState.Chase||
+        bool walking=m.state==BehaviourState.Stalk||m.state==BehaviourState.Chase||m.state==BehaviourState.Breakout||
             m.state==BehaviourState.Investigate||
             m.state==BehaviourState.Withdraw||m.state==BehaviourState.Lured;
-        neckAnchor=reset||!walking?natural:Vector3.Lerp(neckAnchor,natural,Damp(7.23f,dt));
+        float steady=stride*(1-Clamp01(Abs(sideKick)+Abs(headKick)+Abs(recoil)));
+        neckAnchor=reset||!walking?natural:Vector3.Lerp(neckAnchor,natural,Damp(Mathf.Lerp(14.2f,2.46f,steady),dt));
         if(walking){
-            var correction=Vector3.Scale(neckAnchor-natural,new Vector3(.744f,.81f,.255f));
-            head.position=center+face*(Vector3.ClampMagnitude(correction,.046f)*(scale*v));
+            var correction=Vector3.Scale(neckAnchor-natural,new Vector3(.957f,.96f,.933f));
+            head.position=center+face*(Vector3.ClampMagnitude(correction,.074f)*(scale*steady));
         }
         int first=next;
         for(int k=0;k<2;k++){
@@ -736,6 +751,7 @@ public sealed class Specimen {
         }
         if(!finalAttack&&(watch||m.state==BehaviourState.Listen||m.state==BehaviourState.Investigate||m.Hostile))Fixate(m.gaze,.646f);
         boot=true;
+        if(down)Fall(m,dt);
     }
     // An adult is broader than its navigation capsule. At partitions, the
     // hand grazes the wood and the elbow folds along it. One fixed query

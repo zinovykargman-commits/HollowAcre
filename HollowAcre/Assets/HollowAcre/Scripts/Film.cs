@@ -10,6 +10,38 @@ namespace HollowAcre {
 // Capture the runtime's animation, body rig and weapons, driven by repeatable controller paths.
 public partial class Operation {
     const int fps=60,W=1600,H=900;
+    // QA only. Stream the original RGB rows to the local preview encoder
+    // instead of materialising 15 GB of transient frames across two reels.
+    sealed class FrameTake : IDisposable {
+        readonly System.Diagnostics.Process encoder;
+        readonly Stream sink;
+        internal FrameTake(string dir,string key,int width=W,int height=H,int rate=fps){
+            string exe=Environment.GetEnvironmentVariable("ACRE_CAPTURE_ENCODER");
+            if(string.IsNullOrEmpty(exe)){
+                sink=new FileStream(Path.Combine(dir,key+".rgb"),FileMode.Create,FileAccess.Write,FileShare.Read,4194304);
+                return;
+            }
+            if(!Path.IsPathRooted(exe)||!File.Exists(exe)||!Path.GetFileName(exe).StartsWith("ffmpeg",StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Missing local FFmpeg");
+            string fade=key=="station"?"0.148,fade=t=out:st=25.59:d=0.119":"0.29,fade=t=out:st=31.03:d=0.041";
+            string transitions=key=="spillrun"?"":",fade=t=in:st=0:d="+fade;
+            string args=$"-v error -y -f rawvideo -video_size {width}x{height} -framerate {rate} -pixel_format rgb24 -i pipe:0 "+
+                "-vf vflip"+transitions+",scale=in_range=full:out_range=tv:out_color_matrix=bt709,format=yuv420p "+
+                "-c:v libx264 -preset veryfast -crf 17 -threads 6 -pix_fmt yuv420p -colorspace bt709 -color_primaries bt709 "+
+                "-color_trc bt709 -an "+key+".video.mp4";
+            encoder=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe,args) {
+                WorkingDirectory=dir,UseShellExecute=false,RedirectStandardInput=true,CreateNoWindow=true
+            });
+            sink=encoder.StandardInput.BaseStream;
+        }
+        public void Write(byte[] bytes,int at,int length)=>sink.Write(bytes,at,length);
+        public void Dispose(){
+            sink.Dispose();
+            if(encoder==null)return;
+            if(!encoder.WaitForExit(30000)||encoder.ExitCode!=0)throw new IOException("Preview encoder did not finish");
+            encoder.Dispose();
+        }
+    }
     const float fdt=1f/fps;
     float screenTime;
     StreamWriter recorded;
@@ -51,7 +83,7 @@ public partial class Operation {
         var frame=rushes?null:new Texture2D(W,H,TextureFormat.RGB24,false);
         byte[] raw=rushes?null:new byte[W*H*3];
         using(recorded=new StreamWriter(Path.Combine(path,"events.txt")))
-        using(var stream=rushes?null:new FileStream(Path.Combine(path,"frames.rgb"),FileMode.Create,FileAccess.Write,FileShare.Read,4*1024*1024)){
+        using(var stream=rushes?null:new FrameTake(path,"frames")){
             for(int i=0;i<frames;i++){
                 screenTime=i*fdt;
                 int part=0;
@@ -89,8 +121,8 @@ public partial class Operation {
                     Lens(view,At(-.231f,1.849f-.259f*u,-75.234f),39.71f-7.14f*u,0);
                     officer.Tick(view,fdt,t,true);armory.UpdateHalos(view);
                 }else if(part==1){
-                    Vector3 view=At(-.228f+u*.784f,1.54f+.022f*Sin(10*t),-19.97f+t*1.484f);
-                    Lens(view,At(.672f+1.511f*Sin(t*.88f),2.467f+.251f*Sin(t*.98f),.686f),49.7f,.47f);
+                    Vector3 view=At(-.228f+u*.784f,1.55f+.025f*EaseAt(t,.32f,4.34f),-19.97f+t*1.484f);
+                    Lens(view,At(.394f+.978f*Band(t,.21f,2.17f,2.76f,5.33f),2.264f+.129f*EaseAt(t,.4f,4.1f),.686f),49.7f,.47f);
                     WalkIntoYard(teamA,At(-.986f-.461f*t,0,-17.374f+t*1.963f),-17.1f,view,1,t);
                     WalkIntoYard(teamB,At(.991f+.524f*t,0,-16.36f+t*2.077f),21.88f,view,2,t);
                 }else if(part==2){
@@ -135,10 +167,14 @@ public partial class Operation {
     }
     void WalkIntoYard(Teammate actor,Vector3 pos,float yaw,Vector3 view,int who,float t){
         var face=Quaternion.Euler(0,yaw,0);
-        var gunQ=face*Quaternion.Euler(9+1.74f*Sin(t*11),1,0);
-        var point=pos+face*At(.187f,1.267f+.028f*Sin(t*11),.307f);
-        var h=pos+Y*(1.665f+.0048f*Sin(10.51f*t+.62f*who));
-        var look=face*Quaternion.Euler(1.28f*Sin(t*.97f),7*Sin(t*1.13f+who),0);
+        // Let one operator check the flank while the lead holds the lane.
+        // Derive weapon weight and head settling from the same foot cycle.
+        float stride=5.433f*(who==1?2.02f:2.14f)*t;
+        float glance=who==1?-14*Band(t,.57f,1.71f,2.04f,3.41f):16*Band(t,1.63f,2.71f,3.22f,4.37f);
+        var gunQ=face*Quaternion.Euler(8.2f+.54f*Sin(stride),1+glance*.35f,-1.1f*Sin(stride));
+        var point=pos+face*At(.187f+.009f*Sin(stride),1.267f+.005f*Cos(stride*2),.307f);
+        var h=pos+Y*1.665f;
+        var look=face*Quaternion.Euler(.69f+.98f*EaseAt(t,.17f,1.42f),glance,0);
         var pp=new PlayerPose{root=pos,height=1.665f,head=h,headRot=look,yaw=yaw,
             gun=2,gunPos=point,gunRot=gunQ,ammo=30,mags=7,
             right=point-Y*.026f,rightRot=gunQ,left=point+gunQ*At(-.021f,.051f,.313f),leftRot=gunQ*Quaternion.Euler(-6,7,69),
@@ -160,8 +196,8 @@ public partial class Operation {
         var p=new PlayerPose{root=o,yaw=0,health=100,height=1.676f,head=o+At(.048f,1.676f,.019f),headRot=Quaternion.Euler(9,0,0),right=pos,rightRot=aim,left=l.pose.position,leftRot=Quaternion.identity};
         body.Fit(p,fdt,0,false);
         body.kit.Show("Helmet",true);
-        var angle=Quaternion.Euler(11+busy*25+2.6f*Sin(t*3),4.4f+busy*3,-4.4f*busy);
-        body.head.SetPositionAndRotation(p.head-angle*Z*.121f+Z*(.078f*busy),angle);
+        var angle=Quaternion.Euler(10+busy*18,4.4f+busy*3,-2.4f*busy);
+        body.head.SetPositionAndRotation(body.core.TransformPoint(0,.637f,.008f+.018f*busy),angle);
         var pocket=body.slots[0].position;
         Vector3 well=v.well.position,entry=well+v.root.rotation*v.withdraw*(v.removeLength+.046f);
         var rest=pos+aim*(rifle?At(-.025f,.034f,.297f):At(-.064f,-.025f,.049f));
@@ -210,7 +246,7 @@ public partial class Operation {
     void Threat(int part,float t,float u,Specimen a,Creature m){
         Vector3 pos;Vector3 target;float light,lens;
         if(part==5){
-            pos=At(.91f-.61f*u,1.628f+.011f*Sin(12*t),14.48f+u*2.36f);
+            pos=At(.91f-.61f*u,1.628f-.034f*EaseAt(t,.64f,2.42f),14.48f+u*2.36f);
             target=At(Lerp(-4.71f,.33f,EaseAt(t,.62f,2.503f)),1.477f+.32f*u,22.456f);
             light=.21f+.44f*EaseAt(t,1.17f,2.84f);
             lens=56.47f-6.12f*u;m.yaw=163+15*EaseAt(t,1.64f,2.57f);
@@ -229,7 +265,7 @@ public partial class Operation {
             if(state!=m.state){m.Enter(state);Record(state.ToString());}
             m.yaw=180;m.speed=state==BehaviourState.Strike?3.31f:run*2.931f;
             m.pos.z-=fdt*m.speed;
-            pos=At(.437f+.053f*Sin(6.81f*t),1.58f+.011f*Sin(3.37f*t),15.016f-.647f*EaseAt(t,1.84f,3.762f));
+            pos=At(.437f-.081f*EaseAt(t,1.93f,3.4f),1.58f+.033f*EaseAt(t,1.73f,2.52f),15.016f-.647f*EaseAt(t,1.84f,3.762f));
             target=m.pos+Y*(1.637f+.321f*EaseAt(t,1.723f,3.377f));
             light=.68f+.1f*Sin(7.12f*t);lens=39.84f+16.91f*EaseAt(t,2.14f,3.62f);
             if(t>3.5f){target.y-=.351f*EaseAt(t,3.5f,3.92f);pos.z-=.156f*EaseAt(t,3.5f,3.92f);}

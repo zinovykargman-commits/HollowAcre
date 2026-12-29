@@ -237,6 +237,12 @@ public sealed class MeshFile {
                 if(n>65534)m.indexFormat=IndexFormat.UInt32;
                 m.SetVertices(vs);m.SetNormals(ns);m.SetUVs(0,uv);m.SetColors(colors);m.SetTriangles(tris,0);
                 if(nb>0)m.boneWeights=part.weights;
+                // Keep rest-space coordinates on both 3199 skin LODs. The
+                // same point stays registered through deformation and falls.
+                if(path=="Art/Specimen"||path=="Art/WorldSpecimen"){
+                    for(int j=0;j<n;j++)vs[j]+=part.center;
+                    m.SetUVs(1,vs);
+                }
                 m.RecalculateBounds();
             }
             if(r.BaseStream.Position!=r.BaseStream.Length)throw new InvalidDataException(path+" trailing data");

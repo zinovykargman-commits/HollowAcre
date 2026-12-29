@@ -102,8 +102,8 @@ class GaugePlate {
             Text(j==0?"INTAKE":"RELAY",32,47,66,White,255);
             Text("DRAIN PUMP",33,97,25,White,257,true);Fill(319,11,4,108,White);
             Text("0"+(j+1),404,64,119,White,142,false,true);Finish(8,true);
-            Start(x,148,508,84,j==0?"d5cba9":"e3d1a3");
-            Border(5,Dark);Text("HOLD   TO   START",253,43,57,Dark,456,false,true);Finish(6,true);
+            Start(x,148,508,84,j==0?"d5cba9":"234339");
+            Border(5,j==0?Dark:White);Text(j==0?"HOLD   TO   START":"HOLD   TO   VENT",253,43,57,j==0?Dark:White,456,false,true);Finish(6,true);
             Start(490+142*j,244,130,138,j==0?Navy:Red);Border(6,White);
             Text(j==0?"01":"02",65,69,112,White,104,false,true);Finish(8);
             Start(490+130*j,393,118,178,j==0?"d2a64c":"d2c59f");Border(5,Dark);

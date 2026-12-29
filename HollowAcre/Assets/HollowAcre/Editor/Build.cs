@@ -33,10 +33,10 @@ public static class Build {
         EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(ScenePath,true)};
         PlayerSettings.companyName="Night Survey";
         PlayerSettings.productName="Hollow Acre";
-        PlayerSettings.bundleVersion="1.3.0";
+        PlayerSettings.bundleVersion="1.3.1";
         PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android,"com.nightsurvey.hollowacre");
         PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone,"com.nightsurvey.hollowacre");
-        PlayerSettings.Android.bundleVersionCode=10300;
+        PlayerSettings.Android.bundleVersionCode=10301;
         PlayerSettings.Android.minSdkVersion=(AndroidSdkVersions)29;
         PlayerSettings.Android.targetSdkVersion=(AndroidSdkVersions)36;
         PlayerSettings.Android.targetArchitectures=AndroidArchitecture.ARM64;

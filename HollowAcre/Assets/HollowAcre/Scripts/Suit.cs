@@ -188,13 +188,30 @@ public class Suit {
         float clearance=.253f+.044f*Mathf.Clamp01(1-scale);
         float ceiling=body.head.y-clearance-.191f*scale-.109f;
         if(!down||local)chest.y=Mathf.Min(chest.y,ceiling);
+        // Counterbalance the stride at the lumbar spine. The pelvis follows
+        // the support foot, the shoulder line stays over the centre of mass.
+        // Keep a local operator's physical belt and pouch locations intact.
+        if(!local){
+            chest-=right*(swing*.0175f);
+            chest.y-=bounce*.62f;
+        }
         core.SetPositionAndRotation(chest,
-            facing*Quaternion.Euler(incline+breath*.3f,-swing*3,swing*1.51f));
+            facing*Quaternion.Euler(incline+breath*.3f,-swing*(local?3:1.85f),swing*(local?1.51f:.79f)));
         core.localScale=upright;
         center=core.TransformPoint(0,.328f,0);
         if(!local){
             var chin=core.TransformPoint(.026f,.517f,.067f);
-            head.SetPositionAndRotation(Vector3.Lerp(body.head-body.headRot*(Z*.121f*width),chin,sink),
+            // Pivot a visible helmet about the top of the neck. Inverting the
+            // full eye offset at every pitch angle used to pull the mask away
+            // from its collar. The head camera and the network pose are untouched.
+            Vector3 eyes=body.head-body.headRot*(Z*.121f*width);
+            var neck=core.TransformPoint(0,.637f,.008f);
+            var fromEyes=eyes-neck;
+            // A small residual keeps the seal compliant when the operator leans.
+            // At deep crouch or unusual proportions the collar follows the rig.
+            float compliance=Mathf.Lerp(.22f,.37f,bend);
+            var mounted=neck+Vector3.ClampMagnitude(fromEyes*compliance,.034f*width);
+            head.SetPositionAndRotation(Vector3.Lerp(mounted,chin,sink),
                 Quaternion.Slerp(body.headRot,facing*Quaternion.Euler(49+breath*2.5f,9,-6),sink));
             head.localScale=Vector3.one*width;kit.Show("Light",(body.flags&Torch)!=0);
             if(seal){

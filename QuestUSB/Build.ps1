@@ -1,6 +1,6 @@
 param(
  [string]$Apk=(Join-Path $PSScriptRoot '..\apk\HollowAcre.apk'),
- [string]$Version='1.3.0',
+ [string]$Version='1.3.1',
  [switch]$Verify
 )
 $ErrorActionPreference='Stop'

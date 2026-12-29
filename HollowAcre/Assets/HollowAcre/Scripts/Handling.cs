@@ -330,6 +330,7 @@ public sealed partial class Sidearm {
         bool pullTrigger=automatic?primary.fire:primary.tap;
         if(live&&!ignore&&cd<=0&&deadTrigger<=0&&grace<=0&&pullTrigger&&
             (!blocked||Vector3.Distance(v.root.position,primary.pose.position)<.039f))Shot();
+        if(seated)v.DisplayLoad(rounds);
         if(!onGround)v.Render(v.root.position,v.root.rotation,live?primary.trigger:0,locked?1:slideCycle,manual,seated,rounds>0,p.head);
         else if(!rig.body.IsSleeping())v.Render(v.root.position,v.root.rotation,0,locked?1:slideCycle,manual,seated,rounds>0,p.head,false);
         p.gunPos=v.root.position;p.gunRot=v.root.rotation;p.ammo=loaded;p.shots=shotId;

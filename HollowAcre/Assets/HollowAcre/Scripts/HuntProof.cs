@@ -25,6 +25,58 @@ public partial class Operation {
             roster=new PlayerPose[4];Operator(0,Plan.Arrival);
             sim=new Simulation(grid,roster,w);
         }
+        // Use the normal command, wall and hit-volume path, including after
+        // the adult staggers. Counts are a contract shared with the field guide.
+        for(int kind=0;kind<2;kind++)for(int weapon=1;weapon<=2;weapon++)for(int vital=0;vital<=1;vital++){
+            Start(5.9f);
+            var target=w.beings[kind];
+            if(kind!=0){
+                target.pos=a.pos;target.yaw=180;target.Enter(BehaviourState.Chase);
+                target.hp=Mission.BroodLife;a.pos+=X*9;
+            }
+            float size=kind==0?1:.429f+.019f*kind;
+            int expected=kind==0?(vital==1?(weapon==1?10:13):(weapon==1?23:30)):
+                (vital==1?4:(weapon==1?8:10));
+            int hits=0;bool correct=true;
+            int Round(){
+                var skull=Specimen.EstimateHitPose(target,kind,Quaternion.Euler(0,180,0),size).skull;
+                var aim=vital==1?skull:target.pos+Y*(1.22f*size);
+                var muzzle=roster[0].head+Z*.42f-Y*.143f;
+                w.time+=.187f;
+                return sim.Shoot(0,new Command{gun=weapon,pos=muzzle,dir=(aim-muzzle).normalized});
+            }
+            while(target.Alive&&hits<45){
+                if(Round()!=kind){correct=false;break;}
+                correct&=(target.hitHeight==2.6f)==(vital==1);hits++;
+            }
+            int extra=Round();
+            Debug.Log($"HA_DAMAGE type={kind} gun={weapon} vital={vital} hits={hits} expected={expected} last={extra} count={w.kills[0]} life={target.hp}");
+            Check(correct&&hits==expected&&target.state==BehaviourState.Falling&&w.kills[0]==1&&extra<0&&target.hp==0,
+                $"hit count and single kill, type {kind}, weapon {weapon}, critical {vital}");
+            if(kind!=0||vital!=0)continue;
+            Check(!Tasks.Available(3,w,0)&&!w.trapped,"killing the adult cannot skip the nest objectives");
+            // Move into reach of each actual switch and hold the shared action.
+            void Hold(int k,int frames){
+                for(int n=0;n<frames;n++){sim.Control(0,k);sim.Tick(simFrame);}
+                sim.Control(0,-1);
+            }
+            for(int k=0;k<3;k++){
+                Operator(0,Flat(Plan.Stations[k])+Z*.65f);Hold(k,440);
+            }
+            Check(w.ice==7&&w.AdultDown&&!w.trapped,"all three nests can be frozen after lethal fire");
+            Operator(0,a.pos-Z*.96f);
+            Check(Tasks.Choose(w,0,roster)==3&&Tasks.Prompt(3,w,1).Contains("REMAINS"),"tagging replaces the lure at the remains");
+            Hold(3,135);
+            var netCopy=JsonUtility.FromJson<Mission>(JsonUtility.ToJson(w));
+            Check(w.trapped&&w.AdultDown&&netCopy.AdultDown&&netCopy.trapped&&w.lure==0,
+                "tagged body survives the co-op snapshot");
+            Operator(0,Flat(Plan.Truck)+Z*.91f);Hold(4,184);
+            Check(w.phase==Phase.Success,"truck extraction accepts tagged remains");
+        }
+        Start(6.12f);w.ice=7;w.lure=1;w.gate=.54f;a.Enter(BehaviourState.Lured);a.hp=7;
+        var lastMuzzle=roster[0].head+Z*.436f;
+        sim.Shoot(0,new Command{gun=1,pos=lastMuzzle,dir=(a.pos+Y*1.28f-lastMuzzle).normalized});
+        Check(w.AdultDown&&w.gate==0&&w.lure==0&&!w.trapped,"death during the call cancels the live gate without granting a free extraction");
         bool Noticed(float gap,float y,float pitch,float yaw=0,bool beam=false){
             Start(gap);Operator(0,Plan.Arrival,y,pitch,yaw,beam);
             sim.Tick(simFrame);
@@ -201,7 +253,7 @@ public partial class Operation {
             Debug.Log($"HA_HUNT_WALL {posture} root={a.pos} aim={point} blocked={occluded} hit={result}");
             sealedWall&=occluded&&result<0;
         }
-        Check(sealedWall&&a.hp==100,"a solid barn wall shields the animal even during a forward lunge");
+        Check(sealedWall&&a.hp==Mission.AdultLife,"a solid barn wall shields the animal even during a forward lunge");
         Operator(0,a.pos+X*1.71f);
         int fired=w.fired[0];
         Check(ShootAt(a.pos+Y*1.17f,1,a.pos+X*.49f+Y*1.52f)<0&&w.fired[0]==fired,

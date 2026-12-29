@@ -4,7 +4,7 @@ using static HollowAcre.Art;
 namespace HollowAcre {
 // One draw per animal. Hips, propodi, claws, eyes and the four mouth parts are
 // driven directly in world space; the authored centers remain in mesh bind space.
-internal sealed class SurgeonRig {
+internal sealed partial class SurgeonRig {
     static readonly Vector3 X=Vector3.right,Y=Vector3.up,Z=Vector3.forward;
     static readonly Vector3[] hip={new Vector3(.227f,.282f,.12f),new Vector3(.262f,.269f,.032f),new Vector3(.247f,.267f,-.079f),new Vector3(.205f,.29f,-.161f)};
     static readonly Vector3[] knees={new Vector3(.508f,.471f,.368f),new Vector3(.58f,.449f,.11f),new Vector3(.57f,.438f,-.163f),new Vector3(.442f,.428f,-.41f)};
@@ -27,7 +27,6 @@ internal sealed class SurgeonRig {
     readonly Transform shell,shade;
     readonly Transform[] hinges;
     static Vector3[][] contactCloud,farCloud;
-    float groundLift;
     bool settling;
     readonly SkinnedMeshRenderer distanceSkin;
     readonly Transform[] fingers=new Transform[2];
@@ -42,6 +41,8 @@ internal sealed class SurgeonRig {
     bool fresh=true;
     internal Transform Root=>rig.root;
     internal bool Active=>Root.gameObject.activeSelf;
+    internal Vector3 CorpseCenter=>shell.position;
+    internal bool Supported{get;private set;}
     internal bool Planted{get;private set;}
     internal Vector3 Contact{get;private set;}
     static Material chitin;
@@ -64,7 +65,7 @@ internal sealed class SurgeonRig {
     }
     // The rigid chitin segments have one joint per vertex. Cache their
     // bind-space support points once so the tumbling animal can settle on its
-    // actual shell and blade edges without a runtime mesh bake or a ragdoll.
+    // actual shell and blade edges without a runtime mesh bake.
     static Vector3[][] ContactCloud(Mesh source,string asset){
         var weights=MeshFile.Read(asset)["Skin"].weights;
         var corners=source.vertices;
@@ -132,6 +133,9 @@ internal sealed class SurgeonRig {
         if(!last){
             shade=SoftShadow(Root,1.44f,1.304f);
             for(int i=0;i<2;i++)fingers[i]=SoftShadow(Root,.436f,.638f);
+            // Prepare the shared hulls and reusable joints during site load,
+            // outside the first firefight.
+            corpse=new Ragdoll(this);
         }
         Hide();
     }
@@ -144,6 +148,7 @@ internal sealed class SurgeonRig {
     }
     internal void Hide(){
         rig.Show(false);fresh=true;motion=0;signalTime=-100;
+        settling=Supported=false;carry=Vector3.zero;
     }
     static void Solve(Leg k,Vector3 socket,Vector3 goal,Vector3 pole,float scale,Quaternion frame,SurgeonPose.Guard guard){
         Vector3 q=goal-socket;float d=Max(.001f,q.magnitude);
@@ -238,10 +243,10 @@ internal sealed class SurgeonRig {
             if(free){
                 var neutral=pose.Point(k.tip);
                 float twist=Sin((falls?Min(f.age,.913f):now)*24+i*.939f);
-                float curl=pose.jump*.223f+pose.fall*.168f+(last?.16f:0);
+                float curl=pose.jump*.223f+(last?.16f:0);
                 var off=neutral-pose.center;
-                var raised=pose.center+off*(1-curl)+pose.carapace*(Y*((.066f+.021f*twist)*pose.jump+-.127f*pose.fall)
-                    +Z*(twist*.051f*(pose.jump+.438f*pose.fall)))*pose.scale;
+                var raised=pose.center+off*(1-curl)+pose.carapace*(Y*((.066f+.021f*twist)*pose.jump)
+                    +Z*(twist*.051f*pose.jump))*pose.scale;
                 if(mounting)raised=at+(pose.plane*Y)*(.087f+.069f*twist);
                 if(last)raised+=pose.carapace*(Y*(.087f*twist)+Z*(.076f*Sin(now*17.8f+i*.876f)));
                 if(jumping){
@@ -250,8 +255,8 @@ internal sealed class SurgeonRig {
                 }
                 if(falls)raised.y=Max(pose.origin.y-f.pos.y+.004f,raised.y);
                 k.foot=raised;k.crossing=false;k.step=0;
-                pole=pose.carapace*(k.extensor-Y*.477f*pose.fall);
-                if(falls)pole.y=Max(pole.y,.071f*(1-pose.fall));
+                pole=pose.carapace*k.extensor;
+                if(falls)pole.y=Max(pole.y,.071f);
             }else if(reset||Abs(Vector3.Dot(k.foot-at,normal))>.251f){
                 k.foot=at;k.crossing=false;k.step=0;
             }else if(!near){
@@ -289,6 +294,13 @@ internal sealed class SurgeonRig {
         }
     }
     internal void Tick(Creature f,Vector3 eye,float dt,float now,float water){
+        bool dying=!last&&f.state==BehaviourState.Falling;
+        if(dying&&!fresh&&(!settling||corpse.serial==f.eventId)){
+            Collapse(f,dt,water);
+            return;
+        }
+        if(settling){fresh=true;settling=false;carry=Vector3.zero;}
+        Supported=false;
         var pose=SurgeonPose.Get(f,index,!last);
         float beat=(now-signalTime)*signalPitch;
         if(beat>=0&&beat<2.05f&&(f.state==BehaviourState.Lured||f.state==BehaviourState.Listen||f.state==BehaviourState.Stalk)){
@@ -298,6 +310,8 @@ internal sealed class SurgeonRig {
             pose.cut=.188f*tap;
         }
         bool reset=fresh||Vector3.Distance(prev,pose.origin)>1.32f;
+        if(!last)carry=reset?Vector3.zero:Vector3.Lerp(carry,
+            Vector3.ClampMagnitude((pose.center-shell.position)/Max(.001f,dt),5.1f),Damp(23,dt));
         if(fresh){rig.Show(true);fresh=false;}
         Root.SetPositionAndRotation(pose.origin,Quaternion.identity);
         shell.SetPositionAndRotation(pose.center,pose.carapace);
@@ -308,7 +322,6 @@ internal sealed class SurgeonRig {
             reset=true;
         }
         Legs(pose,f,dt,now,reset,near);
-        bool dying=f.state==BehaviourState.Falling;
         float twitch=dying?1-SurgeonPose.Ease(.28f,.894f,f.age):1;
         float chatter=twitch*(1.4f+10.4f*pose.coil+6*pose.cut+9*pose.open+pose.feed*(10.14f+4.39f*pose.gnaw)+(last?5f:0)+pose.clap*10.3f);
         Vector3 local=Quaternion.Inverse(pose.carapace)*(f.gaze-pose.center);
@@ -321,7 +334,7 @@ internal sealed class SurgeonRig {
             a.wrist.SetPositionAndRotation(q.wrist,q.palm);
             a.claw.SetPositionAndRotation(q.hinge,q.blade);
             float wave=Sin(now*54.93f+offset+i*.768f);
-            a.eye.SetPositionAndRotation(pose.Point(a.optic),pose.carapace*Quaternion.Euler(22*pose.shock+9*pose.coil+35*pose.fall-4*pose.open-9*pose.display,tracking,8*s*pose.fall));
+            a.eye.SetPositionAndRotation(pose.Point(a.optic),pose.carapace*Quaternion.Euler(22*pose.shock+9*pose.coil-4*pose.open-9*pose.display,tracking,0));
             a.mouth.SetPositionAndRotation(pose.Point(a.jaw),pose.carapace*Quaternion.Euler(wave*chatter,s*(6*pose.open+9*pose.coil+chatter*wave),0));
             a.feel.SetPositionAndRotation(pose.Point(a.antenna),pose.carapace*Quaternion.Euler(8*wave*pose.coil+9*pose.open+8*Sin(now*4.46f+i)*twitch+pose.clap*21,tracking+3*wave*twitch+11*s*pose.dart,0));
             if(!last){
@@ -340,14 +353,22 @@ internal sealed class SurgeonRig {
         }
         if(!last){
             if(dying){
-                if(reset||!settling||f.age<1.047f)groundLift=GroundCorrection(near,pose.origin.y-f.pos.y);
-                Root.position+=Y*groundLift;
-            }else groundLift=0;
-            settling=dying;
+                // A late join can begin halfway through a fall. There was no
+                // preceding visible pose, so seed from this snapshot once.
+                Collapse(f,dt,water);
+                return;
+            }
             bool grounded=f.pos.y<.436f;
             if(shade.gameObject.activeSelf!=grounded)shade.gameObject.SetActive(grounded);
             if(grounded)shade.SetPositionAndRotation(Flat(pose.center)+Y*(water+.004f),Quaternion.Euler(90,f.yaw,0));
         }
+    }
+    void Collapse(Creature f,float dt,float water){
+        if(!settling){
+            corpse.Start(f,carry);settling=true;Planted=false;
+            for(int i=0;i<2;i++)fingers[i].gameObject.SetActive(false);
+        }
+        corpse.Tick(dt,water,rig.skin.enabled);
     }
 }
 }

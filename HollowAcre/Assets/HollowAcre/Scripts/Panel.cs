@@ -151,7 +151,7 @@ public class Panel {
                 T(.736f,.296f,w.blackout?"BLACKOUT   /   HARD":"STANDARD",.032f,w.blackout?Orange:Teal,true,TextAnchor.MiddleRight);
             }
             string sub=w.deep?w.blackout?"Low power. Slow pumps. More aggressive packs.":"Start both pumps and escort two workers back to the lift.":
-                w.blackout?"Limited light. One cryo unit at a time. More hatchlings.":"Freeze all three nests and trap the adult in the cattle pen.";
+                w.blackout?"Limited light. One cryo unit at a time. More hatchlings.":"Freeze the nests. Pen the adult or tag its remains.";
             T(-.746f,.191f,sub,.0227f,w.blackout?Orange:Pale,false);
             int best=record.Best(w,net.Connected?net.PlayerCount:1);
             if(best>0)T(.744f,.191f,"BEST   "+Mission.Format(best),.0227f,Teal,false,TextAnchor.MiddleRight);
@@ -237,7 +237,7 @@ public class Panel {
                     bool ok=i<2?w.Cold(i):(w.boarded&(1<<(i-2)))!=0;
                     bool moving=i>1&&(w.aided&(1<<(i-2)))!=0;
                     T(-.738f,row,i==0?"WEST PUMP":i==1?"EAST PUMP":i==2?"VOSS":"HALE",.031f,Paper);
-                    T(-.267f,row,i<2?ok?"RUNNING":"OFF":ok?"IN LIFT":moving?"FOLLOWING":"MISSING",.0234f,ok?Teal:Orange,false);
+                    T(-.267f,row,i<2?ok?w.Venting(i)?"VENTING":w.CanVent(i)?"VENT READY":"RUNNING":"OFF":ok?"IN LIFT":moving?w.Waiting(i-2)?"WAITING":"FOLLOWING":"MISSING",.0234f,ok?Teal:Orange,false);
                 }
             }else for(int i=0;i<3;i++){
                 float yy=.149f-.098f*i;
@@ -266,8 +266,16 @@ public class Panel {
             if(w.phase==Phase.Success&&record.seconds>0)
                 T(.744f,.296f,(record.improved?"NEW BEST   ":"BEST   ")+Mission.Format(record.seconds),.0255f,record.improved?Orange:Teal,false,TextAnchor.MiddleRight);
             Rule(.107f);
-            T(-.744f,.024f,"ROUNDS      "+w.fired[id]+(w.deep?"        CRABS      ":"        BROOD      ")+w.kills[id]+"        REVIVES      "+w.saved[id],.024f,Pale,false);
-            T(-.744f,-.094f,w.deep?(w.phase==Phase.Success?"Voss and Hale are in quarantine. All operators accounted for.":"Watch the vents. Let one operator cover the rear."):(w.phase==Phase.Success?"All operators accounted for. Hold the quarantine line.":"Stay in pairs. Gunfire can stagger the adult."),.025f,Orange,false);
+            T(-.744f,.024f,"ROUNDS      "+w.fired[id]+(w.deep?"        CRABS      ":"        KILLS      ")+w.kills[id]+"        REVIVES      "+w.saved[id],.024f,Pale,false);
+            if(w.phase==Phase.Success){
+                string status=ServiceRecord.Route(w);
+                if(w.deep)status+="    /    PUMP VENTS   "+w.vents;
+                else status+="    /    FROZEN   "+w.securedEggs+"    HATCHED   "+w.escapedEggs;
+                T(-.744f,-.059f,status,.024f,Paper,false);
+                if(record.routeSeconds>0)
+                    T(.744f,-.059f,(record.routeImproved?"NEW ROUTE BEST    ":"ROUTE BEST    ")+Mission.Format(record.routeSeconds),.0214f,Teal,false,TextAnchor.MiddleRight);
+            }
+            T(-.744f,-.145f,ServiceRecord.Advice(w),.0217f,Orange,false);
             if(!net.Connected||net.IsHost)Add("return","REGROUP AT ARMORY",-.369f,-.304f,.758f,.142f,true,.047f);
             else T(-.744f,-.304f,"Waiting for the squad lead",.033f,Teal);
             if(net.Connected)Add("leave","LEAVE ROOM",.466f,-.304f,.552f,.142f);

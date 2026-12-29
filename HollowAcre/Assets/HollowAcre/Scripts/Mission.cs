@@ -23,10 +23,25 @@ public sealed class Mission {
     public int fixtures;
     public Vector3[] evac=new Vector3[2];
     public int aided,boarded;
+    // A running station can be vented deliberately. The time stamp travels
+    // with the squad so its gauge, plume, pack response and cooldown agree.
+    public const float VentLife=5.65f,PressureCycle=24f;
+    public float[] ventAt={-60,-60},ventHold=new float[2],lineReady=new float[2];
+    public int vents,downMask,securedEggs,escapedEggs;
+    public float[] quietUntil=new float[2],guideReady=new float[2],guideHold=new float[2];
+    public int[] givingOrder={-1,-1};
+    public bool Following(int j)=>(aided&(1<<j))!=0&&(boarded&(1<<j))==0;
+    public bool Waiting(int j)=>Following(j)&&quietUntil[j]>time;
+    public bool CanGuide(int j)=>deep&&Following(j)&&time>=guideReady[j]&&Art.GroundDistance(evac[j],LowWater.Exit)>4.52f;
+    public float lastGunfire=-99;
+    public bool CanVent(int k)=>deep&&k>=0&&k<2&&Cold(k)&&boarded!=3&&time>=lineReady[k];
+    public bool Venting(int k)=>deep&&Cold(k)&&time>=ventAt[k]&&time-ventAt[k]<VentLife;
     public float[] firstAid=new float[2];
     public int[] escort={-1,-1},towing={-1,-1,-1,-1};
     public Vector3[] prone=new Vector3[4];
     public int proneMask;
+    public const float AdultLife=480f,BroodLife=155f;
+    public bool AdultDown=>!deep&&beings[0].state==BehaviourState.Falling;
     public int pumps=>ice&3;
     public string Title=>deep?"LOW WATER":"HOLLOW ACRE";
     public string Case=>deep?"SCP-098":"SCP-3199";
@@ -37,12 +52,15 @@ public sealed class Mission {
     // The emergency generator has enough capacity for just one compressor.
     public int powered=-1;
     public float[] chill=new float[3],health={100,100,100,100},bleed=new float[4],rescue=new float[4],protect=new float[4];
-    public float[] ammoWait=new float[4];
+    public float[] ammoWait=new float[4],packing=new float[4];
+    public int[] singleFill=new int[4];
     public int[] fills=new int[4],kills=new int[4],fired=new int[4],saved=new int[4];
     public Creature[] beings={new Creature(),new Creature(),new Creature(),new Creature()};
     public Clutch[] eggs={new Clutch(),new Clutch(),new Clutch()};
     public float rate,spawnTime,searchAt,alert,panic,patience,barrier,chargeAfter;
     public int wander,stuns,claws;
+    public float staggerLife,staggerAfter;
+    public Vector3 breakGoal;
     public const float BriefLength=41.45f;
     public int Frozen=>((ice&1)!=0?1:0)+((ice&2)!=0?1:0)+((ice&4)!=0?1:0);
     public bool Complete=>phase==Phase.Success||phase==Phase.Failure;
@@ -64,7 +82,7 @@ public sealed class Mission {
         wander=run%2==0?0:5;
         if(blackout){spawnTime=8.1f;searchAt=10.31f;patience=9.3f;}
         var adult=beings[0];adult.pos=new Vector3(1.217f,0,19.4f);adult.yaw=186;
-        adult.gaze=Plan.Arrival+Vector3.up*1.524f;adult.hp=100;
+        adult.gaze=Plan.Arrival+Vector3.up*1.524f;adult.hp=AdultLife;
         adult.Enter(BehaviourState.Listen);
     }
     public static Vector3 Spawn(int id,bool field){
@@ -84,6 +102,7 @@ public sealed class Mission {
                 return "STEP INTO THE LIFT";
             }
             if(ice!=7)return "FREEZE THE NESTS     "+Frozen+" / 3";
+            if(AdultDown)return trapped?"REGROUP AT THE TRUCK":"TAG THE ADULT'S REMAINS";
             if(lure==0)return "START THE LURE AT THE PEN";
             if(!trapped)return Inside?"CLOSE THE GATE NOW":"DRAW IT INSIDE THE PEN";
             return "REGROUP AT THE TRUCK";
@@ -102,12 +121,12 @@ public static class Tasks {
         if(k<0||k>=16)return Vector3.up*100;
         if(w.deep){
             if(k<2)return LowWater.Pumps[k];
-            if(k<4)return w.evac[k-2]+Vector3.up*.851f;
+            if(k<4)return w.evac[k-2]+Vector3.up*(w.Following(k-2)?1.262f:.851f);
             if(k==4)return LowWater.Exit;
             if(k<9)return LowWater.Ammo[k-5];
         }
         if(k<3)return Plan.Stations[k]+Vector3.up*.248f;
-        if(k==3)return Plan.Switch;
+        if(k==3)return w.AdultDown?w.beings[0].pos+Vector3.up*.583f:Plan.Switch;
         if(k==4)return Plan.Truck;
         if(k<9)return Plan.Ammo[k-5];
         if(k<13)return w.DownAt(k-9,team)+Vector3.up*.79f;
@@ -116,13 +135,13 @@ public static class Tasks {
     public static bool Available(int k,Mission w,int id){
         if(k<0||k>=16||w.phase!=Phase.Field||w.health[id]<=0)return false;
         if(w.deep){
-            if(k<2)return !w.Cold(k);
-            if(k<4)return w.pumps==3&&(w.aided&(1<<(k-2)))==0;
+            if(k<2)return !w.Cold(k)||w.CanVent(k);
+            if(k<4)return w.pumps==3&&((w.aided&(1<<(k-2)))==0||w.CanGuide(k-2));
             if(k==4)return w.boarded==3;
             if(k>=13)return false;
         }
         if(k<3)return !w.Cold(k);
-        if(k==3)return w.ice==7&&!w.trapped;
+        if(k==3)return w.ice==7&&!w.trapped&&(!w.AdultDown||w.beings[0].age>.83f);
         if(k==4)return w.trapped;
         if(k<9)return w.ammoWait[id]<=0;
         if(k<13)return k-9!=id&&w.Here(k-9)&&w.health[k-9]<=0;
@@ -138,7 +157,8 @@ public static class Tasks {
     }
     public static float Fraction(int k,Mission w){
         if(k<0)return 0;
-        if(w.deep&&k>=2&&k<4)return w.firstAid[k-2];
+        if(w.deep&&k<2&&w.Cold(k))return w.ventHold[k];
+        if(w.deep&&k>=2&&k<4)return w.Following(k-2)?w.guideHold[k-2]:w.firstAid[k-2];
         if(k<3)return w.chill[k];
         if(k==3)return w.gate;
         if(k==4)return w.extraction;
@@ -149,7 +169,12 @@ public static class Tasks {
     public static string Prompt(int k,Mission w,int n){
         if(k<0)return "";
         if(w.deep){
+            if(k<2&&w.Cold(k))return "HOLD X   /   VENT PRESSURE";
             if(k<2)return k==0?"HOLD X   /   START WEST PUMP":"HOLD X   /   START EAST PUMP";
+            if(k<4&&w.Following(k-2)){
+                string name=k==2?"VOSS":"HALE";
+                return "HOLD X   /   "+name+(w.Waiting(k-2)||w.escort[k-2]!=n?"   FOLLOW ME":"   WAIT HERE");
+            }
             if(k<4)return k==2?"HOLD X   /   TREAT VOSS":"HOLD X   /   TREAT HALE";
             if(k==4)return n==w.Count?"HOLD X   /   RAISE LIFT":"INSIDE LIFT    "+n+" / "+w.Count;
         }
@@ -157,6 +182,7 @@ public static class Tasks {
             if(w.blackout&&w.powered>=0&&w.powered<3&&w.powered!=k)return "POWER IN USE    /    "+Plan.Names[w.powered];
             return "HOLD X   /   FREEZE "+Plan.Names[k];
         }
+        if(k==3&&w.AdultDown)return "HOLD X   /   TAG REMAINS";
         if(k==3)return w.lure==0?"HOLD X   /   SOUND LURE":w.Inside?"HOLD X   /   CLOSE GATE":"WAIT FOR THE ADULT";
         if(k==4)return n==w.Count?"HOLD X   /   EXTRACT":"AT TRUCK    "+n+" / "+w.Count;
         if(k<9)return "X   /   RESUPPLY";
@@ -171,7 +197,23 @@ public static class Tasks {
             if(!Available(k,w,id))continue;
             Vector3 point=Spot(k,w,team);
             float score=GroundDistance(point,p.root);
-            if(score>2.6f||!Reach(point,p,k))continue;
+            if(score>2.6f||!Reach(point,p,k,k==3&&w.AdultDown?.83f:0))continue;
+            // When a clutch and an isolator are within arm's reach, prefer
+            // what is actually being inspected over the nearest floor point.
+            var to=point-p.head;
+            if(to.sqrMagnitude>.001f){
+                float aim=Vector3.Dot(p.headRot*Vector3.forward,to.normalized);
+                if(w.deep&&k>=2&&k<=3&&w.Following(k-2)){
+                    // An escort beside a gun, starter, lift or dropped partner
+                    // shouldn't become the target of an unrelated X press.
+                    if(aim<.944f)continue;
+                    score+=1.68f;
+                }
+                score-=1.12f*aim;
+                if(k<4||k>=13)score-=.79f*InverseLerp(.928f,.996f,aim);
+            }
+            if(w.deep&&k<=1&&w.Cold(k))score+=.27f;
+            if(k==3&&w.AdultDown)score-=1.12f;
             if(k>=9&&k<13)score-=3;
             if(k==4)score-=2;
             if(k>=5&&k<9)score+=.31f;
@@ -231,10 +273,11 @@ public partial class Simulation {
     }
     public void Control(int i,int k){
         if(i<0||i>=4||!state.Here(i))return;
+        if(action[i]!=k)state.packing[i]=0;
         action[i]=k;expiry[i]=state.time+.398f;
     }
     public void ResetSlot(int i){
-        state.health[i]=100;state.rescue[i]=0;state.bleed[i]=0;state.ammoWait[i]=0;state.protect[i]=3;
+        state.health[i]=100;state.rescue[i]=0;state.bleed[i]=0;state.ammoWait[i]=0;state.packing[i]=0;state.protect[i]=3;
         StopTow(i);
         action[i]=-1;nextShot[i]=0;received[i]=0;sampled[i]=false;pace[i]=Vector3.zero;
     }
@@ -259,6 +302,7 @@ public partial class Simulation {
             ObserveSteps(dt);
             for(int i=0;i<w.beings.Length;i++)Enemy(i,dt);
         }
+        for(int j=0;j<4;j++)if(w.Here(j)&&w.health[j]<=0)w.downMask|=1<<j;
         int up=0,lost=0;
         for(int i=0;i<4;i++)if(w.Here(i)){
             if(w.health[i]>0)up++;
@@ -272,13 +316,28 @@ public partial class Simulation {
         Array.Clear(claims,0,claims.Length);
         for(int id=0;id<4;id++){
             int k=action[id];
-            if(!w.Here(id)||w.time>expiry[id]||!Tasks.Available(k,w,id))continue;
+            bool single=k>=20&&k<24;
+            if(single)k-=15; // 20..23 are the same four cases with a mag in hand.
+            if(!w.Here(id)||w.time>expiry[id]||!Tasks.Available(k,w,id)){w.packing[id]=0;continue;}
             var point=Tasks.Spot(k,w,team);
-            if(!Tasks.Reach(point,team[id],k,.183f))continue;
+            if(!Tasks.Reach(point,team[id],k,k==3&&w.AdultDown?1.013f:.183f)){w.packing[id]=0;continue;}
+            if(single){
+                var p=team[id];var hand=(p.flags&Suit.LeftMain)==0?p.left:p.right;
+                if((p.flags&Suit.Held)==0||(hand-point).sqrMagnitude>.47f*.47f){w.packing[id]=0;continue;}
+                w.packing[id]=Min(1,w.packing[id]+dt/.811f);
+                if(w.packing[id]<1)continue;
+                w.packing[id]=0;w.ammoWait[id]=4.72f;
+                w.singleFill[id]=++w.fills[id];action[id]=-1;
+                continue;
+            }
             claims[k]++;worker[k]=id;
             if(k>=5&&k<9){
                 w.fills[id]++;w.ammoWait[id]=14;
                 w.health[id]=Min(100,w.health[id]+16);action[id]=-1;
+                // The heavy lid carries. A louder, fresher gunshot still wins.
+                if(w.deep){
+                    if(w.noiseUntil<w.time+.395f){w.noise=Flat(point);w.noiseUntil=w.time+1.51f;}
+                }else Noise(id,point,10.48f);
             }
         }
         Carry(dt);
@@ -313,7 +372,7 @@ public partial class Simulation {
                 w.noiseUntil=w.time+5;w.noise=Plan.Stations[j];
                 if(w.chill[j]>=1){
                     w.ice|=1<<j;w.alert=Max(9,w.alert);w.panic=2.61f;
-                    if(w.eggs[j].live&&w.eggs[j].source==j)w.eggs[j].live=false;
+                    if(w.eggs[j].live&&w.eggs[j].source==j){w.eggs[j].live=false;w.securedEggs++;}
                     if(w.ice!=7 && w.time<w.spawnTime-5)w.spawnTime=w.time+5;
                 }
             } else w.chill[j]=Max(0,w.chill[j]-dt*.158f);
@@ -322,10 +381,14 @@ public partial class Simulation {
             bool clear=true;
             for(int i=0;i<4;i++)if(w.Here(i)&&Mission.InsidePen(team[i].root,-.247f)){clear=false;break;}
             if(claims[3]>0&&(w.lure==0||w.Inside&&clear)){
-                w.gate=Min(1,w.gate+dt/(w.lure==0?.913f:.567f));
+                w.gate=Min(1,w.gate+dt/(w.AdultDown?1.41f:w.lure==0?.913f:.567f));
                 if(w.gate>=1){
                     w.gate=0;
-                    if(w.lure==0){
+                    if(w.AdultDown){
+                        // Tagging the body secures the evidence. Never call a
+                        // dead specimen back to the pen or close an empty gate.
+                        w.trapped=true;
+                    }else if(w.lure==0){
                         w.lure=1;w.beings[0].Enter(BehaviourState.Lured);
                         w.barrier=0;pathTime[0]=0;
                     }else{
@@ -339,7 +402,7 @@ public partial class Simulation {
         for(int i=0;i<3;i++)if(w.eggs[i].live){
             var c=w.eggs[i];
             c.frost=Clamp01(c.frost+dt*(claims[i+13]>0?1.247f:-.28f));
-            if(c.frost>=1)c.live=false;
+            if(c.frost>=1){c.live=false;w.securedEggs++;}
         }
     }
     void EggTick(float dt){
@@ -361,6 +424,7 @@ public partial class Simulation {
             c.left-=dt;
             if(c.left<=0){
                 c.live=false;
+                w.escapedEggs++;
                 Hatching(i,c,w.beings[i+1]);
             }
         }
@@ -484,7 +548,7 @@ public partial class Simulation {
         if(w.deep&&SurgeonPack.GateAcross(w,team[i].head,pos))return -1;
         normal.Normalize();
         nextShot[i]=Max(nextShot[i],w.time)+cadence;
-        w.fired[i]++;w.noise=team[i].root;w.noiseUntil=w.time+7;w.alert=Max(9,w.alert);
+        w.fired[i]++;w.lastGunfire=w.time;w.noise=team[i].root;w.noiseUntil=w.time+7;w.alert=Max(9,w.alert);
         float end=Physics.Raycast(pos,normal,out var wall,55,Walls)?wall.distance:55;
         int target=Trace(w,pos,normal,end,out bool vital,out float d);
         if(target<0)return target;
@@ -500,13 +564,36 @@ public partial class Simulation {
         var entry=Quaternion.Euler(0,-f.yaw,0)*(pos+normal*d-center)/size;
         f.hitSide=Round(10*Clamp(entry.x*(vital?3.883f:1.588f),-1,1))*.1f;
         f.hitHeight=vital?2.6f:Round(10*Clamp(entry.y,0,2.16f))*.1f;
-        if(target!=0){
-            f.hp-=damage;
-            if(f.hp<=0){f.Enter(BehaviourState.Falling);w.kills[i]++;}
-        }else if(f.state!=BehaviourState.Stun&&w.lure==0){
-            f.hp-=damage;
-            if(f.hp<=0){
-                f.hp=96+9*w.Count;f.Enter(BehaviourState.Stun);w.stuns++;
+        float previousHp=f.hp;
+        f.hp=Max(0,f.hp-damage);
+        if(f.hp<=0){
+            // Last hit owns the kill. Falling specimens leave Trace immediately,
+            // including when two peers' shots land in the same simulation tick.
+            f.speed=0;f.victim=-1;
+            f.Enter(BehaviourState.Falling);w.kills[i]++;
+            if(target==0){
+                w.gate=0;w.lure=0;
+                for(int j=0;j<action.Length;j++)if(action[j]==3)action[j]=-1;
+            }
+        }else if(target==0&&f.state==BehaviourState.Stun&&w.lure==0){
+            // A single burst makes room for a reload. Sustained damage baits
+            // a committed rush toward the last shot. Lock the mark now so a
+            // sidestep or a corner still beats it, even during a host handoff.
+            if(w.staggerLife-f.hp>=77.5f){
+                Vector3 forward=Flat(team[i].root-f.pos).normalized;
+                if(forward.sqrMagnitude<.5f)forward=Quaternion.Euler(0,f.yaw,0)*Vector3.forward;
+                Vector3 cross=Vector3.Cross(Vector3.up,forward);
+                float sign=f.hitSide<-.1f?1:f.hitSide>.1f?-1:(w.stuns+w.run)%2==0?1:-1;
+                float push=Clamp(GroundDistance(team[i].root,f.pos)-1.39f,0,3.5f);
+                w.breakGoal=f.pos+forward*push+cross*(sign*1.58f);
+                w.staggerAfter=w.time+2.12f;
+                f.victim=i;f.gaze=team[i].head;f.speed=0;
+                f.Enter(BehaviourState.Breakout);pathTime[0]=0;
+            }
+        }else if(target==0&&f.state!=BehaviourState.Breakout&&w.lure==0&&w.time>=w.staggerAfter){
+            // Stagger in bursts without resetting damage or creating invulnerability.
+            if(FloorToInt((Mission.AdultLife-previousHp)/106f)<FloorToInt((Mission.AdultLife-f.hp)/106f)){
+                f.Enter(BehaviourState.Stun);w.stuns++;w.staggerLife=f.hp;
             }else if(f.state==BehaviourState.Listen||f.state==BehaviourState.Stalk)f.Enter(BehaviourState.Chase);
         }
         return target;
@@ -635,7 +722,7 @@ public partial class Simulation {
         f.flinch=MoveTowards(f.flinch,0,dt*3.61f);
         float prev=f.age;f.age+=dt;
         if(f.state==BehaviourState.Falling){
-            f.speed=0;if(f.age>1.64f)f.Enter(BehaviourState.Inactive);return;
+            f.speed=0;if(!adult&&f.age>3.2f)f.Enter(BehaviourState.Inactive);return;
         }
         if(f.state==BehaviourState.Emerging){
             f.speed=0;if(f.age>1.064f){
@@ -677,6 +764,19 @@ public partial class Simulation {
         if(f.state==BehaviourState.Stun){
             f.speed=0;if(visible&&detected)f.gaze=player.head;
             if(f.age>(w.blackout?2.04f:solo?3.39f:2.64f)){f.Enter(BehaviourState.Chase);w.alert=Max(w.alert,7);}
+            return;
+        }
+        if(adult&&f.state==BehaviourState.Breakout){
+            // No contact damage in this state. The regular, audible windup
+            // remains mandatory even when a teammate is very close.
+            if(f.age<.317f){f.speed=0;Steer(f,w.breakGoal,118,dt);return;}
+            if(f.age>1.236f||GroundDistance(f.pos,w.breakGoal)<.32f||
+                (visible&&range<1.84f&&Vector3.Dot(Flat(player.root-f.pos),Flat(w.breakGoal-f.pos))>0)){
+                f.Enter(BehaviourState.Chase);pathTime[0]=0;w.alert=Max(w.alert,7);
+            }else{
+                Run(0,w.breakGoal,w.blackout?4.96f:4.39f,dt);
+                if(visible&&detected)f.gaze=player.head;
+            }
             return;
         }
         if(f.state==BehaviourState.Retch){

@@ -5,7 +5,7 @@ using static UnityEngine.Mathf;
 namespace HollowAcre {
 public sealed partial class LowWater {
     sealed class Starter {
-        internal Transform stem,needle;
+        internal Transform stem,needle,legend;
         internal Renderer ring,beacon;
         internal float load,travel,remember=-1;
     }
@@ -27,18 +27,28 @@ public sealed partial class LowWater {
         for(int k=0;k<2;k++){
             var control=starters[k];
             bool active=(pumpMask&(1<<k))!=0;
+            var flap=control.legend;
+            if(flap.gameObject.activeSelf!=active)flap.gameObject.SetActive(active);
+            if(active){
+                float arc=1-SmoothStep(0,1,InverseLerp(.27f,.68f,machines[k].age));
+                flap.localRotation=Quaternion.AngleAxis(arc*87,X);
+            }
             float goal=active?1f:pumpProgress[k], stroke=active?.63f:Clamp01(goal*7);
             float demand=active?(k==0?MainPressure(machines[k].age,k):MainCurrent(machines[k].age,k)):(k==0?.103f:.024f);
+            if(active){
+                stroke+=.37f*relief[k];
+                demand*=k==0?Lerp(.26f,1,recharge[k])*(1-.391f*crossFeed[k]):Lerp(1.15f,1,recharge[k])*(1+.173f*crossFeed[k]);
+            }
             control.load=restart?demand:MoveTowards(control.load,demand,dt*(active?(k==0?1.717f:4.213f):1.314f));
             MeterMotion(k,clock,dt,restart);
             control.travel=restart?stroke:MoveTowards(control.travel,stroke,dt*6.88f);
             control.stem.localPosition=Pumps[k]+Z*(.035f+control.travel*.032f);
             var angle=225-270*control.load+(active?1.61f*Sin(24.73f*clock+k)+.87f*Sin(33.35f*clock-2*k):.94f*Sin(clock*1.54f));
             control.needle.localRotation=Quaternion.AngleAxis(angle,Z);
-            float strength=active?2:goal;
+            float strength=active?2+recharge[k]+relief[k]*2:goal;
             if(Abs(strength-control.remember)>.009f||restart){
                 control.remember=strength;
-                Paint(control.ring,active?green:Color.Lerp(amber,Hex("ffe697"),goal));
+                Paint(control.ring,active?Color.Lerp(amber,green,Clamp01(recharge[k]-relief[k])):Color.Lerp(amber,Hex("ffe697"),goal));
                 Paint(control.beacon,active?green:Color.Lerp(unlit,amber,goal));
             }
         }
@@ -101,6 +111,7 @@ public sealed partial class LowWater {
         Solid(unit.needle,"Counterweight",X*.046f,P(.159f,.011f,.004f),"632718",.61f);
         GaugeCase(panel+P(.392f,.148f,-.065f),X,.112f,id==0,id==0?.074f:.861f,id+2);
         Plaque(Gauge.Start,panel-Y*.237f-Z*.029f,X,.565f,.094f,.095f);
+        unit.legend=yard.VentLegend(panel-Y*.19f-Z*.037f);
         yard.Box(panel-Y*.421f,P(.674f,.211f,.019f),Midnight,Wall);
         for(int j=0;j<4;j++)yard.Box(panel+P(0,-.351f-j*.047f,-.031f),P(.692f,.033f,.047f),lip,Wall);
         for(int s=-1;s<2;s+=2){

@@ -58,13 +58,16 @@ sf.write(session/'Preview.wav',mix,sr,subtype='PCM_16')
 print('peak',round(float(np.max(abs(mix))),4),'rms',round(float(np.sqrt(np.mean(mix**2))),4),flush=True)
 if '--audio' not in sys.argv:
     src=session/'frames.rgb'
-    assert src.stat().st_size==1890*1600*900*3
+    stream=session/'frames.video.mp4'
+    if not stream.is_file():assert src.stat().st_size==1890*1600*900*3
     exe=imageio_ffmpeg.get_ffmpeg_exe()
     dest=session/'HollowAcre-Preview.mp4'
     cmd=[exe,'-v','error','-y','-f','rawvideo','-video_size','1600x900','-framerate','60','-pixel_format','rgb24','-i',str(src),
         '-i',str(session/'Preview.wav'),'-vf','vflip,fade=t=in:st=0:d=0.29,fade=t=out:st=31.03:d=0.041,scale=in_range=full:out_range=tv:out_color_matrix=bt709,format=yuv420p',
         '-c:v','libx264','-preset','veryfast','-crf','17','-threads','7','-pix_fmt','yuv420p','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709',
         '-c:a','aac','-b:a','196k','-movflags','+faststart','-metadata','title=Hollow Acre | In-engine preview',str(dest)]
+    if stream.is_file():
+        cmd=[exe,'-v','error','-y','-i',str(stream),'-i',str(session/'Preview.wav'),'-c:v','copy','-c:a','aac','-b:a','196k','-movflags','+faststart','-metadata','title=Hollow Acre | In-engine preview',str(dest)]
     subprocess.run(cmd,check=True)
     print('MP4 bytes',dest.stat().st_size,flush=True)
     subprocess.run([exe,'-v','error','-i',str(dest),'-f','null','-'],check=True)

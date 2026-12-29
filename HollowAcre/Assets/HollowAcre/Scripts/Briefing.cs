@@ -13,7 +13,7 @@ public partial class Officer {
             return Kinetics.Ease(InverseLerp(start,arrive,t))*(1-Kinetics.Ease(InverseLerp(leave,end,t)));
         }
         float first=Cue(.04f,.57f,.94f,1.87f);
-        float read=speaking?Cue(1.46f,2.22f,2.85f,3.39f):.53f+.47f*Sin(.622f*t);
+        float read=speaking?Cue(1.46f,2.22f,2.85f,3.39f):.07f+.044f*Sin(.622f*t);
         float radio=Cue(4.79f,5.57f,7.27f,8.52f);
         float partner=Cue(9.93f,10.61f,11.57f,12.83f);
         float scan=Cue(13.21f,14.32f,16.46f,17.83f);
@@ -46,10 +46,10 @@ public partial class Officer {
         float yaw=Lerp(gaze+10*scan-17*partner+1.22f*Sin(.51f*t),108+8*east-3*north,turn);
         if(heading==0)heading=yaw;
         heading=LerpAngle(heading,yaw,Art.Damp(8,dt));
-        float pitch=5+21*read+8*radio+9*press+2*mark-8*north+.28f*Sin(t*1.54f);
-        Vector3 head=stand+new Vector3(.007f*Sin(t*.513f)+.082f*turn-.023f*radio,
-            1.721f+.0017f*Sin(t*1.94f)-.03f*read-.038f*press-.019f*twice,
-            -.085f-.043f*read-.048f*press-.036f*twice+.032f*turn);
+        float pitch=4+10.8f*read+4.6f*radio+6.5f*press+1.43f*mark-6*north+.18f*Sin(t*1.54f);
+        Vector3 head=stand+new Vector3(.003f*Sin(t*.513f)+.067f*turn-.009f*radio,
+            1.721f+.0017f*Sin(t*1.94f)-.018f*read-.026f*press-.009f*twice,
+            -.085f-.019f*read-.03f*press-.017f*twice+.032f*turn);
         Vector3 left=new Vector3(.216f,.999f+.006f*read,-.525f);
         Vector3 right=new Vector3(-.241f,1.156f+.011f*Sin(time*1.36f),-.292f);
         Quaternion rl=Quaternion.Euler(28,198,-66),rr=Quaternion.Euler(11,123,49);
@@ -79,7 +79,7 @@ public partial class Officer {
         left.y+=.002f*Sin(t*3.94f)+level*.006f;
         right.y+=.004f*Sin(t*2.78f+1.12f)+level*.009f;
         return new PlayerPose{root=stand,head=head,height=1.729f,health=100,
-            headRot=Quaternion.Euler(pitch,heading,1.5f*Sin(t*.98f)-6*radio+4*partner),yaw=175-39*turn+4*partner+2*Sin(t*.849f),
+            headRot=Quaternion.Euler(pitch,heading,.39f*Sin(t*.98f)-3.15f*radio+2.7f*partner),yaw=175-39*turn+4*partner+2*Sin(t*.849f),
             left=stand+left,right=stand+right,leftRot=rl,rightRot=rr,gunRot=Quaternion.identity,
             flags=(RoundToInt(curlL*15)<<16)|(RoundToInt(curlR*15)<<20)};
     }

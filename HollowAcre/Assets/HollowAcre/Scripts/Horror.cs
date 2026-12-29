@@ -81,7 +81,7 @@ public partial class Operation {
             sound.React(i,b,origin,clock,i==0?0:world.eggs[i-1].strain);
         }
         sound.TrackMouth(i,origin,f,b.state);
-        if(f.step&&GroundDistance(eye.transform.position,b.pos)<17){
+        if(b.Alive&&f.step&&GroundDistance(eye.transform.position,b.pos)<17){
             sound.Claw(f.planted,i==0,Plan.Building(f.planted)>0);
             if(b.Alive&&b.state!=BehaviourState.Emerging)evidence.Print(world,f);
         }
