@@ -119,6 +119,17 @@ namespace HollowAcre.Net
         // Interpolate only transform fields. Gameplay flags, shot sequence and health are immediate.
         public PlayerPose SamplePose(float delaySeconds=0.07f)
         {
+            return Sample(delaySeconds,false);
+        }
+
+        // Display grip state, chamber movement and fingers on the same frame
+        // as the delayed wrist. Immediate pose flags are still available to logic.
+        public PlayerPose Visual(float delaySeconds=0.078f)
+        {
+            return Sample(delaySeconds,true);
+        }
+        private PlayerPose Sample(float delaySeconds,bool visual)
+        {
             if (count<2 || delaySeconds<=0) return Pose;
             double at=Wire.Now-Math.Min(delaySeconds,0.2f);
             if (at>=times[newest]) return Pose;
@@ -131,6 +142,17 @@ namespace HollowAcre.Net
                     double span=times[next]-times[prev];
                     float t=span>0.0001 ? (float)Math.Max(0,Math.Min(1,(at-times[prev])/span)) : 1;
                     var p=PlayerPose.Interpolate(history[prev],history[next],t);
+                    if(visual){
+                        var key=t<.5f?history[prev]:history[next];
+                        p.flags=key.flags;p.shots=key.shots;p.gun=key.gun;
+                        p.mags=key.mags;p.ammo=key.ammo;p.health=Pose.health;
+                        var a=history[prev];var b=history[next];
+                        float dx=b.gunPos.x-a.gunPos.x,dy=b.gunPos.y-a.gunPos.y,dz=b.gunPos.z-a.gunPos.z;
+                        if(a.gun!=b.gun||dx*dx+dy*dy+dz*dz>1.44f){
+                            p.gunPos=key.gunPos;p.gunRot=key.gunRot;p.pitch=key.pitch;
+                        }
+                        return p;
+                    }
                     p.gun=Pose.gun; p.ammo=Pose.ammo; p.flags=Pose.flags; p.shots=Pose.shots;
                     p.mags=Pose.mags; p.health=Pose.health;
                     if (p.gun!=history[next].gun) { p.gunPos=Pose.gunPos; p.gunRot=Pose.gunRot; }

@@ -6,7 +6,9 @@ The night shift heard a missing operator calling from the barn. The operator was
 
 ![Hollow Acre under moonlight, seen from the extraction lane](Guide/yard.jpg)
 
-[**Download the Quest APK**](https://github.com/zinovykargman-commits/HollowAcre/releases/latest/download/HollowAcre.apk)  ·  [**Windows room server**](https://github.com/zinovykargman-commits/HollowAcre/releases/latest/download/HollowAcre-Server.zip)  ·  [USB installer for Windows](https://github.com/zinovykargman-commits/HollowAcre/releases/latest/download/HollowAcre-USB.exe)  ·  [Watch the in-engine preview](https://github.com/zinovykargman-commits/HollowAcre/releases/latest/download/HollowAcre-Preview.mp4)
+[**Download the Quest APK**](https://github.com/zinovykargman-commits/HollowAcre/releases/latest/download/HollowAcre.apk)  ·  [**Windows room server**](https://github.com/zinovykargman-commits/HollowAcre/releases/latest/download/HollowAcre-Server.zip)  ·  [USB installer for Windows](https://github.com/zinovykargman-commits/HollowAcre/releases/latest/download/HollowAcre-USB.exe)  ·  [Watch the in-engine preview](https://github.com/zinovykargman-commits/HollowAcre/releases/latest/download/HollowAcre-Preview.mp4)  ·  [Watch the 22-second range drill](https://github.com/zinovykargman-commits/HollowAcre/releases/latest/download/HollowAcre-Handling.mp4)
+
+Includes gunfire, sudden sounds and a brief close-range scare when your operator goes down.
 
 ## First deployment
 
@@ -14,7 +16,7 @@ Install the [signed APK](https://github.com/zinovykargman-commits/HollowAcre/rel
 
 On Windows, **HollowAcre-USB.exe** looks for Android Platform Tools, checks the connected Quest model and verifies the APK against the release hash before it installs. It uses the corresponding APK beside the installer or retrieves it from this GitHub release. If needed, extract [Google's Platform Tools](https://developer.android.com/tools/releases/platform-tools) and choose **adb.exe** in the installer. The [manual install](Guide/INSTALL.md) works without the Windows helper.
 
-Open **Hollow Acre** from the headset's **Unknown Sources** library. Stand upright, face forward and choose **Body Fit**. Extend your arms at shoulder height and hold still. Looking down lets you inspect your vest. Lower your head and torso physically to crouch. The body estimates elbows, hips and feet from the headset and two controllers.
+Open **Hollow Acre** from the headset's **Unknown Sources** library. Stand upright, face forward and choose **Fit First** or **Body Fit**. Extend both hands straight ahead at shoulder height, shoulder-width apart. Keep your thumbs up and wrists straight until the fit saves. Looking down lets you inspect your vest. Lower your head and torso physically to crouch. The body estimates elbows, hips and feet from the headset and two controllers.
 
 - **Play Solo** starts offline. Select a weapon, then **Begin Briefing**.
 - **Explore** opens the armory for practice. Face the three targets opposite the weapons bench and press **X** to reset and refill. Press **Y** to bring back the panel.
@@ -36,7 +38,7 @@ The PC hosts the room, forwards gameplay traffic and retains the latest mission 
 
 ![The armory with both weapons at the issue counter](Guide/station.jpg)
 
-Officer Mercer gives a voiced, subtitled briefing. Freeze the pump house, hatchery and barn nests. Hold the cryo controls until their indicators turn blue. Freeze loose eggs before they hatch. Bullets can stagger the adult. To contain it, activate the lure, keep the squad outside the pen, then close the gate with the adult inside. Bring every surviving operator back to the truck.
+Officer Mercer gives a voiced, subtitled briefing. Freeze the pump house, hatchery and barn nests. Press each control with a free hand or hold **X** beside it until the indicator turns blue. Freeze loose eggs before they hatch. Bullets can stagger the adult. To contain it, activate the lure, keep the squad outside the pen, then close the gate with the adult inside. Bring every surviving operator back to the truck.
 
 The leader can switch **Standard** to **Blackout** before deployment. In Blackout, the farm loses most of its lighting, hatchlings arrive sooner and the generator can run only one cryo unit at a time. Work the same switch together while someone watches the door.
 
@@ -48,28 +50,33 @@ The leader can switch **Standard** to **Blackout** before deployment. In Blackou
 
 | Action | Control |
 | --- | --- |
-| Select a menu item or fire | Right trigger |
-| Move, sprint, snap turn | Left stick, click left stick while moving, right stick |
-| Armory pickup | Point at a weapon on the bench and squeeze right grip |
-| Support the weapon | Left grip at the support position |
-| Release a magazine | **A** or grip its base with your left hand and pull it clear |
-| Reload | Left grip at a chest pouch, then push the magazine into the well |
-| Chamber | Grip the pistol slide or carbine charging handle, pull fully back and release |
-| Release a locked action | Click the right stick after seating a fresh magazine |
+| Select a menu item | Right trigger |
+| Move, sprint, turn | Left stick, click left stick while moving, right stick |
+| Pick up a weapon | Reach for the handle on the workbench and keep holding either grip |
+| Draw or stow | Hold a grip at your right hip to draw. Release there to stow. A panel selection starts here. |
+| Drop and recover | Release the grip away from your hip. Reach down and grip again. In the field, **Y → Return Gun to Hip** recovers an unreachable weapon. |
+| Change hands | Grip the handle with both hands and let go with the first hand |
+| Fire or brace | Squeeze the trigger on your gun hand. Hold the other grip against the weapon to support it. |
+| Remove a magazine | Press **A**, or grip the baseplate with your free hand and pull it clear |
+| Reload | Grip one of the three amber tabs on your vest. Align the top of the magazine below the well and push up. |
+| Chamber | Grip the slide or charging handle, pull fully back, then release |
+| Release a locked action | Click the stick on your gun hand after seating a fresh magazine |
 | Headlamp | **B** |
-| Use equipment, revive, extract | Hold **X** near the target |
-| Check health, ammunition and objective | Raise your left hand into view |
+| Use equipment, revive, extract | Hold **X** near the target. You can also press switches or grip a downed teammate’s vest. |
+| Check health and ammunition | Raise your free wrist into view during the mission. Use your left wrist when the weapon is stowed. |
 | Open or close the panel | **Y**. The mission keeps running. |
 
-There are three spare magazines on the vest. Return a partially used one to an empty pouch or pick it up soon after dropping it. A round left in the chamber is retained during a tactical reload. Cycling a loaded weapon ejects the chambered round.
+A tactical reload keeps a chambered round. Cycling a loaded weapon ejects that round. Return a partial magazine to an empty pouch or pick it up from the floor. Equipment belongs to its operator. Teammates can see your magazine land and see you recover it.
+
+Choose **Explore** or **Walk the Armory**, turn around at the counter and use the three practice plates. Face the plates and press **X** to reset and refill. The **Controls** panel has 30° and 45° snap turns, smooth turning, tips and caption settings.
 
 ## Updates and status
 
-**v1.1.0** rebuilds the armory around a workbench and a marked survey map. The farm has new landmarks, weathered buildings and baked lighting. Look for the tractor by the pump house and the bare elm near the hatchery. Read each cryo unit’s status on the machine itself. The PC server is unchanged.
+**v1.2.0** adds physical pickup, drops and reloading with either hand, fitted wrists, articulated gloves and pressable cryo controls. The armory and farm have new interiors, terrain and lighting. Listen for changes in the adult's breath, calls and footfalls as it tracks the squad. The Windows room server remains compatible.
 
 Open **Updates → Check / Download** in the game. The first press checks this repository's latest stable version. A second press on a new release opens the signed APK link in the Quest browser. Horizon OS controls installation. If the browser only downloads the file, use the USB route with the matching installer. Keep all players on the same version.
 
-The desktop test players and a simulated OpenXR runtime exercised the mission, controller inputs, reloads, co-op and replay. A temporary Internet session tested four client connections from one PC. Physical Quest 2 and 3 performance, fit and a session across different households remain unverified. Screens and the preview were captured in Unity.
+The desktop test players and a simulated OpenXR runtime exercised the mission, controller inputs, reloads, co-op and replay. Three local clients completed both conditions with shared equipment motion and a second ready check. In a four-client test with simulated delay, the leader left mid-mission. The remaining three extracted and readied up again. Physical Quest 2 and 3 performance, fit and a session across different households remain unverified. Screens and the preview were captured in Unity.
 
 [Build and test the source](BUILD.md)  ·  [Credits and license](LICENSE.md)  ·  [All releases](https://github.com/zinovykargman-commits/HollowAcre/releases)
 

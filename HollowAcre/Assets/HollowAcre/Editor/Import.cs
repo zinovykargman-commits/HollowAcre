@@ -4,6 +4,16 @@ using UnityEditor;
 namespace HollowAcre.EditorTools {
 class Import : AssetPostprocessor {
     void OnPreprocessTexture(){
+        if(assetPath.EndsWith("Art/Ripstop.png")){
+            var cloth=(TextureImporter)assetImporter;
+            cloth.sRGBTexture=false;cloth.alphaIsTransparency=false;
+            cloth.wrapMode=TextureWrapMode.Repeat;cloth.filterMode=FilterMode.Trilinear;
+            cloth.textureCompression=TextureImporterCompression.CompressedHQ;
+            cloth.maxTextureSize=512;cloth.anisoLevel=3;cloth.mipmapEnabled=true;
+            var arm=cloth.GetPlatformTextureSettings("Android");
+            arm.name="Android";arm.format=TextureImporterFormat.ASTC_4x4;
+            arm.overridden=true;arm.compressionQuality=70;cloth.SetPlatformTextureSettings(arm);return;
+        }
         if(assetPath.EndsWith("Art/Noise.png")){var noise=(TextureImporter)assetImporter;noise.textureShape=TextureImporterShape.Texture2D;noise.sRGBTexture=false;noise.textureCompression=TextureImporterCompression.Uncompressed;noise.wrapMode=TextureWrapMode.Repeat;return;}bool paper=assetPath.EndsWith("Art/Survey.png")||assetPath.EndsWith("Art/Canopy.png");if(!paper&&!assetPath.Contains("HollowAcre/Resources/Surfaces/")) return;
         var ti=(TextureImporter)assetImporter;
         ti.sRGBTexture=!assetPath.EndsWith("N.jpg")&&!assetPath.EndsWith("Canopy.png");

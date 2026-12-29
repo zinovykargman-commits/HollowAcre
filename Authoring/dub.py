@@ -34,20 +34,23 @@ lay('steam',11.03,.242,-.34,dur=2.56,tail=.43)
 lay('snap',12.56,.39)
 lay('chase',12.9,.104,trim=3.26,dur=8.847,attack=.9,tail=.6)
 lay('mimic2',21.866,1.11,.22,.968,tail=.075)
+lay('adultAir',21.813,.69,.14,trim=.363,dur=5.818,attack=.97,tail=.602)
 lay('rattle',25.14,1.16,-.2,.793)
 lay('eggs',26.111,.617,-.2,1.08,dur=1.575,tail=.265)
 lay('step5',26.82,.58,-.21,.765)
 lay('chase',27.6,.244,0,1.067,trim=9.725,dur=3.46,attack=.82,tail=.107)
-lay('growl',27.778,.54,-.135,.87)
-lay('call',30.134,.69,.06,1.04,trim=.11,dur=1.011,tail=.087)
+lay('beastChase0',28.554,.742,-.091,.964,dur=1.985,tail=.395)
+lay('beastLunge2',30.116,1.234,.056,dur=1.04,tail=.087)
 foot=0
 for line in (session/'events.txt').read_text().splitlines():
     t,k=line.split();t=float(t)
-    if k in ('eject','latch','seat','rack','pistol','carbine'):
+    if k=='take':
+        lay('take',t,.512,.13,.921 if t>17 else 1.035)
+    elif k in ('eject','latch','seat','rack','pistol','carbine'):
         amp={'eject':.89,'latch':.53,'seat':1.022,'rack':1.247,'pistol':.713,'carbine':.892}[k]
         lay(k,t,amp,.05,.92 if t>=17.56 else 1.032)
     elif k=='foot':
-        if t<31.05:lay('step'+str(3+foot%3),t,.36,(-1)**foot*.21,.763+.016*(foot%5))
+        if t<31.05:lay('beastStep'+str([2,0,4,1,3][foot%5]),t,min(.914,.356+.062*foot),(-1)**foot*.22,.915+.027*(foot%5))
         foot+=1
 a=int(31.102*sr);e=int(31.18*sr);mix[a:e]*=np.linspace(1,0,e-a)[:,None];mix[e:]=0
 mix=np.tanh(1.47*mix)*.94

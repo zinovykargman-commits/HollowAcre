@@ -4,10 +4,12 @@ from scipy import ndimage
 from scipy.spatial import ConvexHull
 here=pathlib.Path(__file__).resolve().parent
 f=pathlib.Path(sys.argv[1]) if len(sys.argv)>1 else here/'lamps.txt'
-boxes=[]; lamps=[]
+boxes=[]; lamps=[]; imprints=[]
+records={'B':boxes,'L':lamps,'S':imprints}
 for line in f.read_text().splitlines():
+    if not line.strip():continue
     typ,*nums=line.split()
-    (boxes if typ=='B' else lamps).append(tuple(map(float,nums)))
+    records[typ].append(tuple(map(float,nums)))
 N=1536;ppm=N/64
 random=np.random.default_rng(31990)
 def rect(x,z,u,v,a):
@@ -59,6 +61,22 @@ for x,z,h,r,intensity,room in lamps:
     occlusion[z0:z1,x0:x1]+=light*sh*11.3
 lit=ao*(1.-np.minimum(.851,occlusion/(1+direct*13.)))
 X,Z=np.meshgrid((np.arange(N,dtype='f4')+.5)/ppm-32,(np.arange(N,dtype='f4')+.5)/ppm-32)
+# Grass, tools and posts are too small for a collision proxy. Soft projected
+# footprints supply local ambient contact without adding runtime shadow draws.
+if imprints:
+    rooted=np.zeros_like(lit)
+    for x,z,rx,rz,strength,yaw in imprints:
+        r=max(2,int(max(rx,rz)*ppm*1.5)+2)
+        i,j=round(lum(x)),round(lum(z))
+        sel=np.s_[max(0,j-r):min(N,j+r+1),max(0,i-r):min(N,i+r+1)]
+        dx,dz=X[sel]-x,Z[sel]-z
+        c,s=np.cos(np.deg2rad(yaw)),np.sin(np.deg2rad(yaw))
+        d=((dx*c-dz*s)/max(.01,rx))**2+((dx*s+dz*c)/max(.01,rz))**2
+        weight=np.clip(1.-d*.58,0.,1.)
+        rooted[sel]=np.maximum(rooted[sel],strength*(weight*weight))
+    grit=np.random.default_rng(2614).standard_normal((N,N)).astype('f4')
+    rooted*=np.clip(1.+.117*grit,.61,1.25)
+    lit*=1.-np.minimum(.84,.773*rooted+.227*soft(rooted,.117))
 def daub(x,z,u,v,ang,value):
     r=int(ppm*(u+v)+2);i,j=round(lum(x)),round(lum(z))
     a=np.s_[max(0,j-r):j+r,max(0,i-r):i+r]
@@ -94,4 +112,4 @@ stain=np.clip(stain*(.821+.23*noise(162)+.21*noise(511)+.286*noise(N))-.13,0,1)
 raw=np.stack([lit,stain],axis=-1)
 path=here.parent/'HollowAcre'/'Assets'/'HollowAcre'/'Resources'/'Art'/'Footprint.bytes'
 path.write_bytes(np.clip(raw*255+.5,0,255).astype('u1').tobytes())
-print(len(boxes),'occluders',len(lamps),'lights',path.stat().st_size,'bytes',float(lit.min()),float(lit.mean()))
+print(len(boxes),'occluders',len(lamps),'lights',len(imprints),'contacts',path.stat().st_size,'bytes',float(lit.min()),float(lit.mean()))

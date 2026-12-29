@@ -40,7 +40,10 @@ public sealed class Mission {
     public static int Bits(int mask)=>((mask&1)!=0?1:0)+((mask&2)!=0?1:0)+((mask&4)!=0?1:0)+((mask&8)!=0?1:0);
     public bool Cold(int i)=>(ice&(1<<i))!=0;
     public void BeginField(){
-        phase=Phase.Field;time=0;spawnTime=21;searchAt=15;patience=20;wander=5;
+        phase=Phase.Field;time=0;spawnTime=21;searchAt=15;patience=20;
+        // The first patrol can take either side of the pen. Its direction is
+        // shared by the squad and doesn't depend on a hidden operator's route.
+        wander=run%2==0?0:5;
         if(blackout){spawnTime=8.1f;searchAt=10.31f;patience=9.3f;}
         var adult=beings[0];adult.pos=new Vector3(1.217f,0,19.4f);adult.yaw=186;
         adult.gaze=Plan.Arrival+Vector3.up*1.524f;adult.hp=100;
@@ -150,9 +153,21 @@ public class Simulation {
     readonly float[] pathTime=new float[4];
     readonly Vector3[] waypoint=new Vector3[4],intent=new Vector3[4],lastPos=new Vector3[4];
     readonly float[] pinned=new float[4];
+    readonly Vector3[] footPosition=new Vector3[4],pace=new Vector3[4];
+    readonly bool[] sampled=new bool[4];
+    readonly float[] interval=new float[4];
+    // The host keeps a last perceived position. A hidden player never supplies an
+    // exact continuously moving target. Render clients consume the normal snapshots.
+    Vector3 trail,trailVelocity;
+    float heardUntil=-1,observedAt=-200,listenAgain,nextMuffled;
+    bool onTrail;
+    int investigation;
     readonly int[] claims=new int[16],worker=new int[16];
     public Simulation(RouteGrid map,PlayerPose[] list,Mission initial){
         grid=map;team=list;state=initial;
+        if(initial.phase==Phase.Field&&initial.beings[0].state==BehaviourState.Chase){
+            trail=Flat(initial.beings[0].gaze);onTrail=true;observedAt=initial.time-.25f;
+        }
     }
     public void Control(int i,int k){
         if(i<0||i>=4||!state.Here(i))return;
@@ -160,7 +175,7 @@ public class Simulation {
     }
     public void ResetSlot(int i){
         state.health[i]=100;state.rescue[i]=0;state.bleed[i]=0;state.ammoWait[i]=0;state.protect[i]=3;
-        action[i]=-1;nextShot[i]=0;
+        action[i]=-1;nextShot[i]=0;sampled[i]=false;pace[i]=Vector3.zero;
     }
     public void Tick(float dt){
         var w=state;
@@ -178,6 +193,7 @@ public class Simulation {
         TaskTick(dt);
         if(w.Complete)return;
         EggTick(dt);
+        ObserveSteps(dt);
         for(int i=0;i<w.beings.Length;i++)Enemy(i,dt);
         int up=0,lost=0;
         for(int i=0;i<4;i++)if(w.Here(i)){
@@ -282,24 +298,100 @@ public class Simulation {
     static float Intersect(Vector3 a,Vector3 normal,Vector3 point,float r){
         Vector3 d=point-a;
         float projection=Vector3.Dot(d,normal);
-        float arm=d.sqrMagnitude-projection*projection;
-        if(arm>r*r||projection<-.01f)return float.MaxValue;
-        return Max(0,projection-Sqrt(Max(.0001f,r*r-arm)));
+        float length=d.sqrMagnitude;
+        if(length<=r*r)return 0;
+        float arm=length-projection*projection;
+        if(arm>r*r||projection<0)return float.MaxValue;
+        return Max(0,projection-Sqrt(Max(0,r*r-arm)));
+    }
+    // Restrict the detailed test to the portion of the ray before cover.
+    static bool NearSegment(Vector3 eye,Vector3 ray,float end,Vector3 center,float radius){
+        var v=center-eye;
+        float t=Clamp(Vector3.Dot(v,ray),0,end);
+        return (v-ray*t).sqrMagnitude<=radius*radius;
+    }
+    // First intersection with a finite cylinder and both hemispherical caps.
+    static float Capsule(Vector3 eye,Vector3 ray,Vector3 start,Vector3 end,float radius){
+        Vector3 axis=end-start,m=eye-start;
+        float length=axis.sqrMagnitude;
+        if(length<.000001f)return Intersect(eye,ray,start,radius);
+        float d=Vector3.Dot(axis,ray),p=Vector3.Dot(axis,m);
+        float a=length-d*d,b=length*Vector3.Dot(ray,m)-p*d;
+        float c=length*(m.sqrMagnitude-radius*radius)-p*p;
+        if(c<=0&&p>=0&&p<=length)return 0;
+        if(a>.000001f){
+            float disc=b*b-a*c;
+            if(disc<0)return float.MaxValue;
+            float t=(-b-Sqrt(disc))/a;
+            float y=p+t*d;
+            if(t>=0&&y>=0&&y<=length)return t;
+        }
+        return Min(Intersect(eye,ray,start,radius),Intersect(eye,ray,end,radius));
+    }
+    static float TraceLimbs(Vector3 p,Vector3 ray,float size,LimbPose limb,float best){
+        if(NearSegment(p,ray,best,limb.elbow,1.144f*size)){
+            float upper=Capsule(p,ray,Vector3.Lerp(limb.shoulder,limb.elbow,.105f),limb.elbow,.105f*size);
+            float lower=Capsule(p,ray,limb.elbow,limb.wrist,.083f*size);
+            var tip=limb.wrist+limb.hand*(new Vector3(0,-.376f,.178f)*size);
+            float hand=Capsule(p,ray,limb.wrist,tip,.078f*size);
+            best=Min(best,Min(hand,Min(upper,lower)));
+        }
+        if(NearSegment(p,ray,best,limb.knee,.894f*size)){
+            float thigh=Capsule(p,ray,limb.hip,limb.knee,.124f*size);
+            float shin=Capsule(p,ray,limb.knee,limb.ankle,.079f*size);
+            float feet=Capsule(p,ray,limb.ankle,limb.ankle+limb.foot*1.72f-Vector3.up*(.098f*size),.081f*size);
+            best=Min(best,Min(feet,Min(thigh,shin)));
+        }
+        return best;
     }
     public static int Trace(Mission w,Vector3 origin,Vector3 direction,float distance,out bool head,out float hit){
         hit=distance;head=false;int id=-1;
         for(int j=0;j<4;j++){
             Creature c=w.beings[j];if(!c.Alive||c.state==BehaviourState.Contained)continue;
             float scale=j==0?1:.429f+.019f*j;
-            var z=Quaternion.Euler(0,c.yaw,0)*Vector3.forward;
-            bool low=c.state==BehaviourState.Stun||c.state==BehaviourState.Strike;
+            if(!NearSegment(origin,direction,hit,c.pos+Vector3.up*(1.304f*scale),2.041f*scale))continue;
+            var facing=Quaternion.Euler(0,c.yaw,0);
+            var z=facing*Vector3.forward;
             Vector3 ctr=c.pos;
-            float h=Intersect(origin,direction,ctr+scale*(Vector3.up*(low?2.025f:2.521f)+z*(low?.713f:.425f)),.367f*scale);
-            float main=Intersect(origin,direction,ctr+scale*(Vector3.up*(low?1.136f:1.344f)+z*.143f),.715f*scale);
-            float upper=Intersect(origin,direction,ctr+scale*(Vector3.up*(low?1.611f:1.898f)+z*.182f),.464f*scale);
-            float leg=Intersect(origin,direction,ctr+scale*Vector3.up*.572f,.485f*scale);
-            float best=Min(Min(h,main),Min(upper,leg));
-            if(best<hit){hit=best;head=best==h;id=j;}
+            bool fresh=c.sample.Fresh(c);
+            var pose=fresh?c.sample:Specimen.EstimateHitPose(c,j,facing,scale);
+            float h,best;
+            // Two overlapping cranium volumes follow pitch and roll. Limb
+            // capsules use the same endpoints that drove skinning this frame.
+            if(fresh&&pose.limbs!=null){
+                var left=pose.limbs[0];var right=pose.limbs[1];
+                var axis=pose.look*(new Vector3(0,.073f,-.027f)*scale);
+                h=Min(Intersect(origin,direction,pose.skull+axis,.196f*scale),
+                    Intersect(origin,direction,pose.skull-axis,.172f*scale));
+                var core=(left.hip+right.hip)*.5f+(Vector3.up*.091f+z*.139f)*scale;
+                var ribs=pose.shoulder-Vector3.up*(.104f*scale);
+                var span=(right.shoulder-left.shoulder)*.214f;
+                float main=Intersect(origin,direction,core,.637f*scale);
+                float upper=Capsule(origin,direction,ribs-span,ribs+span,.337f*scale);
+                var nape=pose.skull-pose.shoulder;
+                float neck=Capsule(origin,direction,pose.shoulder+nape*.306f,pose.shoulder+nape*.55f,.176f*scale);
+                best=Min(Min(h,neck),Min(main,upper));
+                best=TraceLimbs(origin,direction,scale,left,best);
+                best=TraceLimbs(origin,direction,scale,right,best);
+            }else{
+                h=Intersect(origin,direction,pose.skull,.302f*scale);
+                Vector3 core=ctr+z*(.143f*scale);
+                core.y=pose.shoulder.y-.496f*scale;
+                float main=Intersect(origin,direction,core,.715f*scale);
+                float upper=Intersect(origin,direction,pose.shoulder+z*(.02f*scale),.355f*scale);
+                float neck=Intersect(origin,direction,Vector3.Lerp(pose.shoulder,pose.skull,.535f),.173f*scale);
+                float leg=Intersect(origin,direction,ctr+scale*Vector3.up*.572f,.485f*scale);
+                best=Min(Min(h,neck),Min(main,Min(upper,leg)));
+            }
+            if(best>=hit)continue;
+            // The outside of a lunging head can extend past a thin wall.
+            // Check back toward the animal only for long reaches or a ray
+            // that ends immediately behind the proposed impact.
+            var point=origin+direction*best;
+            ctr.y=point.y;
+            if((distance-best<1.54f*scale||(point-ctr).sqrMagnitude>.64f*scale*scale)&&
+                Physics.Linecast(ctr,point,Walls,QueryTriggerInteraction.Ignore))continue;
+            hit=best;head=best==h;id=j;
         }
         return id;
     }
@@ -318,6 +410,14 @@ public class Simulation {
         var f=w.beings[target];
         float damage=(command.gun==1?21.5f:16.55f)*(vital?2.39f:1);
         f.flinch=Min(1,f.flinch+.581f);
+        // Express the arrival point in the animal's own frame. Quantize the
+        // reaction controls so the same recoil reads clearly on every client.
+        float size=target==0?1:.429f+.019f*target;
+        // During a strike the skull swings well off the torso's centerline.
+        var center=vital&&f.sample.Fresh(f)?f.sample.skull:f.pos;
+        var entry=Quaternion.Euler(0,-f.yaw,0)*(pos+normal*d-center)/size;
+        f.hitSide=Round(10*Clamp(entry.x*(vital?3.883f:1.588f),-1,1))*.1f;
+        f.hitHeight=vital?2.6f:Round(10*Clamp(entry.y,0,2.16f))*.1f;
         if(target!=0){
             f.hp-=damage;
             if(f.hp<=0){f.Enter(BehaviourState.Falling);w.kills[i]++;}
@@ -334,17 +434,68 @@ public class Simulation {
         if(d.sqrMagnitude<.004f)return;
         f.yaw=MoveTowardsAngle(f.yaw,Atan2(d.x,d.z)*Rad2Deg,maxTurn*dt);
     }
-    int Target(int n,out float range,out bool visible) {
+    void ObserveSteps(float dt){
+        // A warp or a player joining is not a sprint. Use the same smoothing
+        // for remote samples and direct controller updates.
+        for(int i=0;i<4;i++){
+            bool valid=state.Here(i)&&state.health[i]>0;
+            Vector3 d=Flat(team[i].root-footPosition[i]);
+            interval[i]+=dt;
+            if(!sampled[i]||!valid||d.sqrMagnitude>1.46f){pace[i]=Vector3.zero;interval[i]=0;}
+            else if(d.sqrMagnitude>.0000007f){
+                // Remote poses can be held for several host frames. Divide the
+                // displacement by its entire sample interval to hear a real sprint.
+                float elapsed=Clamp(interval[i],.003f,.191f);
+                pace[i]=Vector3.Lerp(pace[i],Vector3.ClampMagnitude(d/elapsed,5.42f),Damp(7.7f,elapsed));
+                interval[i]=0;
+            }else if(interval[i]>.074f)pace[i]=Vector3.Lerp(pace[i],Vector3.zero,Damp(15.1f,dt));
+            sampled[i]=valid;footPosition[i]=team[i].root;
+        }
+    }
+    int Target(int n,out float range,out bool visible,out bool detected){
         var w=state;var c=w.beings[n];
-        int slot=-1;float min=float.MaxValue;range=200;visible=false;
+        int slot=-1;float min=float.MaxValue;range=200;visible=detected=false;
+        var heading=Quaternion.Euler(0,c.yaw,0)*Vector3.forward;
+        var eye=c.pos+Vector3.up*(n==0?1.882f:.899f);
         for(int k=0;k<4;k++)if(w.Here(k)&&w.health[k]>0){
-            Vector3 d=team[k].root-c.pos;
-            float gap=Flat(d).magnitude;
-            bool seen=gap<28&&!Physics.Linecast(c.pos+Vector3.up*(n==0?1.821f:.899f),team[k].head,Walls,QueryTriggerInteraction.Ignore);
-            float score=gap*(seen?1:1.663f)+(c.victim==k?-.91f:0)+(w.protect[k]>0?2:0);
-            if(score<min){min=score;slot=k;range=gap;visible=seen;}
+            var p=team[k];var d=Flat(p.root-c.pos);
+            float gap=d.magnitude;
+            bool seen=gap<28&&!Physics.Linecast(eye,p.head,Walls,QueryTriggerInteraction.Ignore);
+            bool facing=gap<2.3f||Vector3.Dot(heading,d)>-.187f*gap;
+            bool beam=seen&&(p.flags&Suit.Torch)!=0&&Vector3.Dot(p.headRot*Vector3.forward,(eye-p.head).normalized)>.796f;
+            bool low=Kinetics.PhysicalDrop(p.height,p.head.y,p.headRot)>.25f;
+            float motion=pace[k].magnitude;
+            float hear=motion<.32f?0:low?3.37f:motion>3.23f?12.22f:6.167f;
+            bool heard=gap<hear*(seen?1:.406f);
+            bool noticed=heard||seen&&(beam&&gap<27||facing&&gap<(low?6.43f:13.74f));
+            float score=gap*(noticed?.79f:seen?1.07f:1.684f)+(c.victim==k?-1.12f:0)+(w.protect[k]>0?5.45f:0);
+            if(n==0)score+=noticed?(beam?-4.86f:-2.76f):23.81f;
+            // Don't change the aim mid-strike just because a friend crossed closer.
+            if(c.victim==k&&(c.state==BehaviourState.Windup||c.state==BehaviourState.Strike))score-=100;
+            if(score<min){min=score;slot=k;range=gap;visible=seen;detected=noticed;}
         }
         return slot;
+    }
+    void Remember(Vector3 point,Vector3 velocity){
+        trail=Flat(point);trailVelocity=Flat(velocity);observedAt=state.time;onTrail=true;
+    }
+    Vector3 SweepPoint(Vector3 player,Vector3 position){
+        // A missed patrol sweeps a likely entrance once. The route doesn't follow
+        // someone walking away in darkness until they can be heard or seen.
+        if(Plan.Building(player)>0&&Plan.Building(player)<4){
+            int r=Plan.Building(player)-1;
+            return Flat(Plan.Stations[r])*.823f;
+        }
+        if(player.z<-15)return Plan.Arrival;
+        int start=(state.run+investigation++)%Plan.Running.Length;
+        Vector3 best=Plan.Running[start];
+        float cost=float.MaxValue;
+        for(int j=0;j<Plan.Running.Length;j++){
+            var q=Plan.Running[(j+start)%Plan.Running.Length];
+            float score=GroundDistance(q,player)+GroundDistance(q,position)*.17f;
+            if(score<cost){best=q;cost=score;}
+        }
+        return best;
     }
     void Run(int i,Vector3 goal,float speed,float dt){
         var f=state.beings[i];
@@ -370,10 +521,26 @@ public class Simulation {
         }
     }
 
+    float StrikeTravel(Vector3 from,Vector3 dir,float reach,float clearance){
+        // A second swing at a stationary player should extend the claws again
+        // without pushing the creature's skull through the headset. Stop only
+        // the moving attacker. A player can still duck or move away freely.
+        for(int i=0;i<4;i++)if(state.Here(i)&&state.health[i]>0){
+            Vector3 delta=Flat(team[i].root-from);
+            float along=Vector3.Dot(dir,delta);
+            if(along<=0||along>reach+clearance)continue;
+            float margin=clearance*clearance-(delta.sqrMagnitude-along*along);
+            if(margin>0)reach=Min(reach,Max(0,along-Sqrt(margin)));
+        }
+        return reach;
+    }
 
     void Enemy(int n,float dt){
         var w=state;Creature f=w.beings[n];if(f.state==BehaviourState.Inactive)return;
         bool adult=n==0;
+        // A lone operator has to find a chest magazine and close the action
+        // without cover. Preserve full squad and Blackout pressure.
+        bool solo=!w.blackout&&w.Count==1;
         f.flinch=MoveTowards(f.flinch,0,dt*3.61f);
         float prev=f.age;f.age+=dt;
         if(f.state==BehaviourState.Falling){
@@ -393,17 +560,26 @@ public class Simulation {
             else {f.speed=0;f.gaze=Plan.Switch;Steer(f,Plan.Switch,96,dt);}
             return;
         }
-        int who=Target(n,out float range,out bool visible);
+        int who=Target(n,out float range,out bool visible,out bool detected);
         if(who<0)return;
         var player=team[who];
-        bool lit=(player.flags&Suit.Torch)!=0;
-        bool crouching=Kinetics.PhysicalDrop(player.height,player.head.y,player.headRot)>.25f;
-        bool looks=Vector3.Dot(player.headRot*Vector3.forward,(f.pos+Vector3.up*1.62f-player.head).normalized)>.798f;
-        bool detected=visible&&range<(lit&&looks?27:crouching?6.5f:13.51f);
+        if(adult){
+            bool newSound=w.noiseUntil>w.time&&w.noiseUntil>heardUntil+.001f;
+            if(newSound)heardUntil=w.noiseUntil;
+            if(detected&&visible)Remember(player.root,pace[who]);
+            else if(newSound)Remember(w.noise,Vector3.zero);
+            else if(detected&&w.time>=nextMuffled){
+                // Through a wall it can only localize the next audible step,
+                // not track a player's head or extrapolate their direction.
+                nextMuffled=w.time+.427f;
+                Vector3 p=player.root;
+                Remember(new Vector3(Round(p.x*1.55f)/1.55f,0,Round(p.z*1.55f)/1.55f),Vector3.zero);
+            }
+        }
         float span=adult?1.986f:1.212f;
         if(f.state==BehaviourState.Stun){
             f.speed=0;f.gaze=player.head;
-            if(f.age>(w.blackout?2.04f:2.64f)){f.Enter(BehaviourState.Chase);w.alert=Max(w.alert,7);}
+            if(f.age>(w.blackout?2.04f:solo?3.39f:2.64f)){f.Enter(BehaviourState.Chase);w.alert=Max(w.alert,7);}
             return;
         }
         if(f.state==BehaviourState.Retch){
@@ -411,21 +587,27 @@ public class Simulation {
             if(prev<1.386f&&f.age>=1.386f)for(int j=0;j<3;j++){
                 if(w.eggs[j].live||w.beings[j+1].state!=BehaviourState.Inactive)continue;
                 var spot=Pilot.Move(f.pos,Quaternion.Euler(0,f.yaw,0)*Vector3.forward*1.52f,.825f,out var b,.228f);
-                var egg=w.eggs[j];egg.spot=spot;egg.live=true;egg.left=10.6f;egg.source=-1;egg.frost=0;break;
+                var egg=w.eggs[j];egg.spot=spot;egg.live=true;egg.left=10.6f;egg.source=-1;egg.frost=0;
+                // Space a passive clutch away from an actual new lay. Don't
+                // remove an egg that the operator has already seen.
+                if(solo)w.spawnTime=Max(w.spawnTime,w.time+22);
+                break;
             }
             if(f.age>2.44f){f.Enter(BehaviourState.Listen);w.alert=Max(w.alert,6);}
             return;
         }
         if(f.state==BehaviourState.Windup){
             f.speed=0;
-            if(f.age<.323f){f.gaze=player.head;Steer(f,player.root,136,dt);}
-            if(f.age>(adult?.672f:.473f))f.Enter(BehaviourState.Strike);
+            if(f.age<.323f&&visible){f.gaze=player.head;Steer(f,player.root,136,dt);}
+            float cue=adult?(solo?.811f:.672f):.473f;
+            if(f.age>cue)f.Enter(BehaviourState.Strike);
             return;
         }
         if(f.state==BehaviourState.Strike){
             var dir=Quaternion.Euler(0,f.yaw,0)*Vector3.forward;
             if(f.age<.188f){
-                f.pos=Pilot.Move(f.pos,dir*(dt*(adult?3.363f:2.46f)),adult?2.365f:1.15f,out var blocked,adult?.438f:.268f);
+                float travel=StrikeTravel(f.pos,dir,dt*(adult?3.363f:2.46f),adult?1.192f:.612f);
+                if(travel>0)f.pos=Pilot.Move(f.pos,dir*travel,adult?2.365f:1.15f,out var blocked,adult?.438f:.268f);
             }
             if(prev<.138f&&f.age>=.138f){
                 for(int j=0;j<4;j++)if(w.Here(j)&&w.health[j]>0&&w.protect[j]<=0){
@@ -445,10 +627,14 @@ public class Simulation {
             if(f.age>(adult?1.416f:.873f))f.Enter(BehaviourState.Chase);
             return;
         }
-        f.victim=who;f.gaze=player.head;
+        f.victim=who;
+        if(!adult||detected&&visible)f.gaze=player.head;
+        else if(onTrail)f.gaze=trail+Vector3.up*1.405f;
         if(adult&&w.time>=w.searchAt){
             w.searchAt=w.time+(w.blackout?19.43f:25.7f);
-            if(range>4.63f||w.ice!=7&&range>3.5f){f.Enter(BehaviourState.Retch);return;}
+            bool open=false;
+            for(int j=0;j<3;j++)if(!w.eggs[j].live&&w.beings[j+1].state==BehaviourState.Inactive){open=true;break;}
+            if(open&&(range>4.63f||w.ice!=7&&range>3.5f)){f.Enter(BehaviourState.Retch);return;}
         }
         if(visible&&range<=span&&w.time>4.3f){f.Enter(BehaviourState.Windup);f.speed=0;return;}
         if(!adult){
@@ -457,13 +643,22 @@ public class Simulation {
         }
         if(detected&&f.state==BehaviourState.Chase)w.alert=Max(w.alert,5.5f);
         if(f.state==BehaviourState.Listen){
-            f.speed=0;Steer(f,player.root,104,dt);
-            if(f.age>(w.time<5?4.5f:1.416f)){
-                if(detected||w.alert>0||w.ice==7){f.Enter(BehaviourState.Chase);w.alert=Max(6,w.alert);}
-                else f.Enter(BehaviourState.Stalk);
+            f.speed=0;
+            if(detected)Steer(f,player.root,111,dt);
+            else if(onTrail)Steer(f,trail,96,dt);
+            else{
+                float scan=Sin(1.04f*f.age+1.766f*w.run);
+                f.gaze=f.pos+Quaternion.Euler(0,f.yaw+45*scan,0)*Vector3.forward*3.68f+Vector3.up*(1.46f+.471f*scan);
+            }
+            float pause=w.time<5?4.42f:detected?.702f+(.236f*(w.run%3)):1.44f;
+            if(f.age>pause){
+                if(detected||w.alert>0||w.ice==7){
+                    f.Enter(BehaviourState.Chase);w.alert=Max(6,w.alert);
+                }else f.Enter(BehaviourState.Stalk);
             }
         }else if(f.state==BehaviourState.Stalk) {
             if(w.alert>0||w.ice==7||w.noiseUntil>w.time||w.time>w.patience){
+                if(!onTrail||w.time-observedAt>7.2f)Remember(SweepPoint(player.root,f.pos),Vector3.zero);
                 f.Enter(BehaviourState.Chase);w.alert=Max(w.alert,9);w.patience=w.time+19.5f;
             }else if(detected&&f.age>.18f){f.Enter(BehaviourState.Listen);w.alert=Max(w.alert,6);}
             else{
@@ -471,13 +666,36 @@ public class Simulation {
                 if(GroundDistance(f.pos,point)<.93f||f.age>13){
                     w.wander=(w.wander+(w.run%2==0?1:7))%Plan.Running.Length;
                     f.Enter(BehaviourState.Listen);
-                }else Run(n,point,1.498f,dt);
+                }else Run(n,point,1.342f+.164f*Sin(f.age*1.88f)+.09f*Cos(4.1f*f.age),dt);
             }
         }else if(f.state==BehaviourState.Chase){
-            if(w.alert<=0&&!detected&&w.ice!=7&&range>5.16f){f.Enter(BehaviourState.Stalk);f.speed=0;return;}
-            float push=2.55f+.199f*w.Frozen+.097f*w.Count+(w.blackout?.215f:0);
-            if(w.panic>0||f.age>6.66f&&f.age%7<1.438f)push+=.62f;
-            Run(n,!visible&&w.noiseUntil>w.time?w.noise:player.root,push,dt);
+            if(!onTrail)Remember(SweepPoint(player.root,f.pos),Vector3.zero);
+            float stale=w.time-observedAt;
+            Vector3 aim=trail;
+            if(trailVelocity.sqrMagnitude>.24f&&range>3.9f){
+                float lead=detected?.347f:Min(.671f,stale+.119f);
+                var intercept=trail+Vector3.ClampMagnitude(trailVelocity*lead,1.57f);
+                if(RouteGrid.Clear(trail,intercept,.323f))aim=intercept;
+            }
+            bool reached=GroundDistance(f.pos,aim)<1.13f;
+            if(!detected&&stale>1.36f&&reached&&w.time>listenAgain&&w.noiseUntil<w.time){
+                // Stop exactly where we lost the trail. A patient operator can hide
+                // while the adult examines the corner before changing direction.
+                onTrail=false;listenAgain=w.time+4.62f;f.Enter(BehaviourState.Listen);
+                w.alert=Min(w.alert,.72f);f.speed=0;
+                w.wander=(w.wander+3+w.run%2)%Plan.Running.Length;
+                w.patience=Min(w.patience,w.time+(w.blackout?2.76f:4.77f));
+                return;
+            }
+            if(w.alert<=0&&!detected&&w.ice!=7&&range>5.16f&&(reached||stale>14.56f)){
+                f.Enter(BehaviourState.Stalk);f.speed=0;onTrail=false;return;
+            }
+            float push=2.55f+.199f*w.Frozen+.097f*w.Count+(w.blackout?.215f:solo?-.166f:0);
+            // Accelerate out of blind corners. Avoid the old perfectly periodic bursts.
+            float strain=Sin(f.age*1.39f+w.run*.712f)+.526f*Sin(f.age*2.77f+.414f*w.wander);
+            if(w.panic>0||detected&&f.age>1.5f&&strain>.856f)push+=solo?.382f:.62f;
+            if(!detected&&stale>1.28f&&GroundDistance(f.pos,aim)<4)push*=.684f;
+            Run(n,aim,push,dt);
         }
     }
 }

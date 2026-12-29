@@ -26,14 +26,20 @@ public sealed class Signals {
     static readonly Vector3 Y=Vector3.up;
     public string subtitle="";
     public bool human;
-    float until,wait;
-    int priority=-1,cold,near=-1,count,spoke,down,triggered;
+    float until,wait,endWait;
+    int priority=-1,cold,near=-1,count,spoke,down,triggered,shellHeard,shellChill;
+    readonly float[] nextPulse=new float[3];
     bool sealedUp,atGate,ended;
     Soundscape sound;
     public Signals(Soundscape audio){sound=audio;}
     public void Reset(Mission w){
-        until=wait=0;priority=-1;subtitle="";cold=w.Frozen;sealedUp=w.trapped;
+        until=wait=endWait=0;priority=-1;subtitle="";cold=w.Frozen;sealedUp=w.trapped;
         triggered=spoke=down=0;near=-1;count=0;atGate=ended=false;sound.QuietVoice();
+        if(w.phase==Phase.Field){
+            sound.BeginHunt();
+            shellHeard=shellChill=0;
+            for(int i=0;i<3;i++)nextPulse[i]=0;
+        }
     }
     void Line(int idx,int rank,Vector3 origin=default,bool phantom=false){
         if(rank<priority&&until>.217f)return;
@@ -43,11 +49,33 @@ public sealed class Signals {
         until=sound.Say(phantom?"mimic"+idx:"radio"+idx,!phantom,origin,phantom?.968f:1);
         subtitle=until>0?(phantom?"[ ? ]   ":"")+ (phantom?other[idx]:radio[idx]):"";
     }
+    void ListenToNests(Mission w,Vector3 eye){
+        for(int i=0;i<3;i++){
+            int bit=1<<i;
+            if(w.Cold(i)||(shellChill&bit)!=0||w.time<nextPulse[i])continue;
+            if((Plan.Nests[i]-eye).sqrMagnitude>51.84f)continue;
+            bool stressed=w.chill[i]>.16f;
+            if(!stressed&&(shellHeard&bit)!=0)continue;
+            // Same rising pulse that moves the shell cluster in Containment.
+            if(Mathf.Sin(w.time*(2.04f+i*.184f)+i*4.3f)<.931f)continue;
+            nextPulse[i]=w.time+1.64f;
+            shellHeard|=bit;
+            if(stressed)shellChill|=bit;
+            sound.InShell(i,stressed);
+        }
+    }
     public void Update(float dt,Mission w,Vector3 eye,Quaternion gaze,int slot){
         if(!w.Field)return;
+        if(sound.LastSight){
+            subtitle="";until=0;priority=-1;
+            return;
+        }
         until-=dt;wait-=dt;
         if(until<=0){subtitle="";priority=-1;}
         if(w.Complete){
+            // Allow the local fatal-edge detector to run before the operator's
+            // radio asks the lost squad to answer.
+            if(w.phase==Phase.Failure&&(endWait+=dt)<.175f)return;
             if(!ended){Line(w.phase==Phase.Success?6:7,9);ended=true;}
             return;
         }
@@ -58,6 +86,7 @@ public sealed class Signals {
         int mask=0;for(int k=0;k<4;k++)if(k!=slot&&w.Here(k)&&w.health[k]<=0)mask|=1<<k;
         if((mask&~down)!=0)Line(8,5);down=mask;
         if(w.trapped||w.ice==7||w.health[slot]<=0)return;
+        ListenToNests(w,eye);
         int site=Plan.Building(eye)-1;
         if(site>=0&&site<3&&!w.Cold(site)){
             if(near!=site){

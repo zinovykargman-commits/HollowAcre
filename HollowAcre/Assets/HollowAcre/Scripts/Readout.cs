@@ -13,7 +13,8 @@ public sealed class Readout {
     readonly MeshRenderer[] alertRenderers=new MeshRenderer[4];
     readonly float[] bandHeight={.073f,.074f,.051f,.054f};
     string text;
-    float hold,direction=0,next;
+    float hold,direction=0,next,armoryHint,raise,gripHint;
+    bool armoryStation;
     bool started;
     public bool subtitles=true;
     public string call;
@@ -78,12 +79,15 @@ public sealed class Readout {
         back.localScale=new Vector3(width*1.143f+.063f,bandHeight[i],1);
     }
     public void Show(string line,float sec=2.27f){text=line;hold=sec;}
-    public void Hide(){started=false;frame.gameObject.SetActive(false);wrist.gameObject.SetActive(false);hold=0;}
+    public void DemonstrateGrip(){gripHint=2.7f;next=0;}
+    public void Hide(){started=false;raise=armoryHint=next=gripHint=0;frame.gameObject.SetActive(false);wrist.gameObject.SetActive(false);hold=0;}
     public void Tick(float dt,Mission w,Pilot pilot,Sidearm gun,PlayerPose[] team,int id,int use,string help,bool menu,bool host,bool online,string operatorName){
         var p=pilot.p;
         if(menu){Hide();return;}
         bool field=w.phase==Phase.Field,brief=w.phase==Phase.Briefing;
         hold-=dt;
+        if(!gun.inHand||field||brief||!pilot.tips)gripHint=0;
+        else gripHint=Mathf.Max(0,gripHint-dt);
         if(!frame.gameObject.activeSelf)frame.gameObject.SetActive(true);
         float yaw=Kinetics.Angle(p.headRot,p.yaw);
         direction=!started||Mathf.Abs(Mathf.DeltaAngle(direction,yaw))>25?yaw:Mathf.LerpAngle(direction,yaw,Damp(17,dt));
@@ -103,23 +107,29 @@ public sealed class Readout {
         }
         bool down=w.health[id]<=0;
         float fraction=field?Tasks.Fraction(use,w):0;
-        bool showBar=field&&fraction>.003f&&fraction<1;
+        bool showBar=field&&use>3&&fraction>.003f&&fraction<1;
         signal.gameObject.SetActive(showBar);
         if(showBar){
             float width=.343f*fraction;
             bar.localScale=new Vector3(width,.012f,.006f);bar.localPosition=new Vector3(-.1715f+width*.5f,0,-.006f);
             Paint(barSkin,Hex(use<3?"76dbfe":Mint));
         }
-        bool inspect=field&&!down&&Vector3.Distance(p.head,p.left)<.663f&&p.left.y>p.head.y-.308f
-            &&Vector3.Dot(p.headRot*Z,(p.left-p.head).normalized)>.65f&&!gun.handling;
-        wrist.gameObject.SetActive(inspect);
+        if(field!=armoryStation){armoryStation=field;armoryHint=0;}
+        armoryHint+=dt;
+        var watchHand=gun.inHand&&gun.leftHanded?p.right:p.left;
+        var watchRotation=gun.inHand&&gun.leftHanded?p.rightRot:p.leftRot;
+        bool raised=field&&!down&&use<0&&Vector3.Distance(p.head,watchHand)<.66f&&watchHand.y>p.head.y-.269f
+            &&Vector3.Dot(p.headRot*Z,(watchHand-p.head).normalized)>.791f&&!gun.handling;
+        raise=raised?Mathf.Min(.19f,raise+dt):0;
+        bool inspect=raise>=.132f;
+        if(wrist.gameObject.activeSelf!=inspect)wrist.gameObject.SetActive(inspect);
         if(inspect){
-            wrist.position=p.left+Y*.126f-p.leftRot*Z*.037f;
+            wrist.position=watchHand+Y*.126f-watchRotation*Z*.037f;
             Face(wrist,p.head);
             float len=Mathf.Clamp(Vector3.Distance(wrist.position,p.head),.221f,.673f);
             wrist.localScale=Vector3.one*len*1.568f;
         }
-        next-=dt;if(next>0&&hold<.021f)return;next=.071f;
+        next-=dt;if(next>0&&hold<.021f&&(field||brief||message.text==help))return;next=.071f;
         string l="",m="",b="",footer="";
         if(field){
             if(inspect){
@@ -128,24 +138,48 @@ public sealed class Readout {
                 Change(wristObjective,w.Objective);
             }
             if(hold>0)l=text;
-            else if(w.time<6.6f||inspect||w.trapped||w.lure==1||w.health[id]<40)l=w.Objective;
-            if(use>=0)m=Tasks.Prompt(use,w,Tasks.Together(w,team));
+            else if(!inspect&&(w.time<6.6f||w.trapped||w.lure==1||w.health[id]<40))l=w.Objective;
+            if(use>=4)m=Tasks.Prompt(use,w,Tasks.Together(w,team));
+            bool console=use>=0&&use<=3;
+            bool busy=use>=0&&use<3&&w.blackout&&w.powered>=0&&w.powered<3&&w.powered!=use;
+            if(console&&!busy)l="";
             if(use==3&&w.Inside&&!w.trapped)for(int i=0;i<4;i++)if(w.Here(i)&&Mission.InsidePen(team[i].root,-.247f))m="CLEAR THE PEN FIRST";
-            b=gun.stepHint;
+            if(console){
+                if(busy)b=Tasks.Prompt(use,w,0);
+                else if(use==3){
+                    if(w.lure==1&&!w.Inside)b="Wait for the adult to enter the pen";
+                    else if(GroundDistance(p.head,Plan.Switch)>1.38f&&fraction<.015f)b="Press the switch or hold X";
+                }
+                else if(fraction<.015f)b="Press and hold the switch, or hold X";
+                else if(fraction<.998f)b=use==3?w.lure==0?"Starting the lure":"Closing the gate":"Freezing   "+Mathf.RoundToInt(fraction*100)+"%";
+            }
+            else if(use>=4&&pilot.tips&&fraction<.015f)
+                b=use==4?"Or press the truck panel":use<9?"Or press the case switch":use<13?"Or hold a grip against their vest":"Or grip the egg";
+            else if(use<4&&pilot.tips&&!(gun.atBelt&&w.time>7&&!gun.inReach)&&!inspect)b=gun.stepHint;
             if(down){
                 m="DOWN    /    "+Mathf.CeilToInt(w.bleed[id])+" s";
-                b="A teammate can revive you with X";
+                b="A teammate can hold X or grip your vest";
             }else{
                 for(int i=0;i<4;i++)if(w.Here(i)&&w.health[i]<=0)l="OPERATOR 0"+(i+1)+" DOWN    /    "+Mathf.RoundToInt(GroundDistance(team[i].root,p.root))+" m";
                 if(w.health[id]<40)footer="LOW HEALTH     /     USE A RESUPPLY CRATE";
             }
-            if(w.time<4.55f&&b.Length==0)b="B    Headlamp       X    Interact       Y    Panel";
+            if(pilot.tips&&use<0&&!inspect&&w.time<4.55f&&b.Length==0)b="B    Headlamp       X    Interact       Y    Panel";
             if(subtitles&&!string.IsNullOrEmpty(call))footer=call;
+            if(!down){
+                var threat=w.beings[0];
+                var relative=threat.pos+Y*1.33f-p.head;
+                if(threat.Hostile&&relative.sqrMagnitude<14.44f&&Vector3.Dot(p.headRot*Z,relative.normalized)>.511f){
+                    l=m="";
+                    if(gun.inHand&&!gun.handling&&gun.loaded>0)b="";
+                }
+            }
         }else if(!brief){
             if(hold>0)l=text;
             m=help;
-            b=gun.stepHint;
-            if((p.headRot*Z).y>-.675f)footer=gun.weapon==0?"Y   Mission panel       Grip a weapon at the bench":"Y   Mission panel";
+            if(pilot.tips&&m.Length==0&&(gun.inHand||gun.onGround||gun.inReach||armoryHint<7.3f))b=gun.stepHint;
+            if(gripHint>0&&m.Length==0&&b.Length==0&&!gun.handling)
+                b="Release at your right hip to stow, or away to drop";
+            if(pilot.tips&&armoryHint<5.2f&&(p.headRot*Z).y>-.675f)footer="Y   Mission panel";
         } else {
             if(host&&PlayerPrefs.GetInt("ha-briefed",0)>0)footer="HOLD X   /   SKIP BRIEFING";
             if(!host&&online)footer="SQUAD CHANNEL   /   "+operatorName;

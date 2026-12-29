@@ -13,25 +13,30 @@ public static partial class Site {
         for(int sector=0;sector<8;sector++){
             var points=new List<Vector3>();var tex=new List<Vector2>();
             var tris=new List<int>();var ink=new List<Color32>();
-            int count=Quest2?24:31;
+            int count=Quest2?21:27;
             for(int i=0;i<count;i++){
                 float angle=(sector+(i+V(.016f,.994f))/count)*45;
                 var dir=Quaternion.Euler(0,angle,0)*Z;
-                var foot=dir*V(30.1f,56.6f)/Mathf.Max(Mathf.Abs(dir.x),Mathf.Abs(dir.z))-Y*.132f;
-                float h=V(6.8f,18.96f)*(.886f+.145f*Mathf.Sin(angle*.276f));
-                var tip=foot+Y*h+X*V(-.71f,.537f)+Z*V(-.48f,.597f);
-                float radius=h*V(.134f,.243f);
-                y.Tube(foot,tip,.143f,.014f,"3b3225",9,5);
-                int slices=Quest2?4:6;
+                var at=dir*V(29.44f,54.38f)/Mathf.Max(Mathf.Abs(dir.x),Mathf.Abs(dir.z));
+                var foot=Rooted(at.x,at.z,.33f);
+                bool broad=i%4==1||i%5==3;
+                float h=V(7.41f,18.657f)*(.87f+.167f*Mathf.Sin(angle*.273f))*(broad?.871f:1);
+                var tip=foot+Y*h+X*V(-1.824f,.398f)+Z*V(-.878f,.811f);
+                var crown=Vector3.Lerp(foot,tip,broad?V(.18f,.394f):V(-.04f,.123f));
+                float radius=h*(broad?V(.324f,.473f):V(.167f,.281f));
+                var trunk=Vector3.Cross(Y,dir)*V(.096f,.167f);
+                y.Facet(foot-trunk,foot+trunk,tip+trunk*.14f,tip-trunk*.14f,"2c281e",-1,.4f,.983f,true,Y);
+                int slices=Quest2?4:5;
                 for(int j=0;j<slices;j++){
                     var fwd=Quaternion.Euler(0,angle+j*(360f/slices)+V(-12,12),0)*X;
-                    float r=radius*V(.811f,1.13f);
+                    float r=radius*V(.779f,1.267f);
                     int tile=random.Next(0,4);
                     var value=(byte)random.Next(73,148);var col=new Color32(value,value,value,255);
+                    var bias=V(-.047f,.041f)*h;
                     for(int row=0;row<=2;row++){
                         float u=row*.5f;
-                        var a=Vector3.Lerp(foot,tip,u)+fwd*(row==1?.009f:0);
-                        var side=fwd*r+Z*(row==1?.174f:0);
+                        var a=Vector3.Lerp(crown,tip,u)+fwd*(row==1?.035f:0);
+                        var side=fwd*r*(row==2?.862f:1)+Z*(row==1?.21f:0)+Y*bias;
                         int k=points.Count;
                         points.Add(a-fwd*.014f);
                         points.Add(a+side-Y*(u==.5f?h*.025f:0));

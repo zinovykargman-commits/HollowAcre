@@ -20,6 +20,7 @@ public class Panel {
     public string invite="",pin="",callsign="";
     public bool code,writingName;
     public Transform holder,face,ray,cursor;
+    readonly Terminal terminal;
     readonly Pilot pilot;
     readonly CoopClient net;
     readonly Sidearm kit;
@@ -28,12 +29,14 @@ public class Panel {
     public Action<string> pressed;
     TextMesh status,help;
     Target lit;
-    string signature;
+    int signature;
+    float nextText;
     float delay;
     public string error="";
     float z;
     public Panel(Transform t,Pilot p,Sidearm arms,CoopClient client,ReleaseCheck service,Soundscape s){
         holder=Node("Field terminal",t);pilot=p;kit=arms;net=client;updates=service;audio=s;
+        terminal=new Terminal(holder);
         ray=Solid(holder,"Beam",Vector3.zero,Vector3.one,"d3caa1",1.1f);
         cursor=Solid(holder,"Cursor",Vector3.zero,Vector3.one*.014f,Paper,1.1f,PrimitiveType.Sphere);
         Glass(ray,84);Glass(cursor,85);holder.gameObject.SetActive(false);
@@ -95,35 +98,40 @@ public class Panel {
         Stroke(-.21f,-.087f,.21f,-.087f,.065f,Teal);
         Stroke(0,-.27f,0,.09f,.059f,Orange);Stroke(-.184f,-.24f,0,.089f,.043f,Orange);Stroke(.184f,-.24f,0,.089f,.043f,Orange);
     }
-    string Key(Mission w){
-        string id=page+"/"+w.phase+"/"+net.Connected+"/"+net.Connecting+"/"+net.LocalId+"/"+net.HostId+"/"+kit.weapon+"/"+w.blackout+"/"+w.ice;
-        if(net.Connected&&page!=Page.Join)
-            for(int i=0;i<4;i++)if(net.Peers[i]!=null)id+="|"+net.Peers[i].Name+net.Peers[i].Ready;
-        return id;
+    int Key(Mission w){
+        unchecked{
+            int h=(int)page+19*(int)w.phase;
+            void Mix(int value)=>h=h*31+value;
+            Mix(net.Connected?1:0);Mix(net.Connecting?1:0);Mix(net.LocalId);Mix(net.HostId);
+            Mix(kit.weapon);Mix(kit.onGround?1:0);Mix(w.blackout?1:0);Mix(w.ice);
+            if(net.Connected&&page!=Page.Join){
+                for(int i=0;i<4;i++){
+                    var p=net.Peers[i];
+                    Mix(p==null?0:p.Name.GetHashCode());Mix(p!=null&&p.Ready?1:0);
+                }
+            }
+            return h;
+        }
     }
     public void Refresh(Mission w){
-        signature=Key(w);
+        signature=Key(w);nextText=0;
         if(face){face.gameObject.SetActive(false);UnityEngine.Object.Destroy(face.gameObject);}
         buttons.Clear();lit=null;
         status=help=null;
         face=Node("Page "+page,holder);
-        Rect(0,0,1.648f,1.021f,"696756",.022f,.036f);
-        Rect(0,0,1.634f,1.009f,"121511",.008f,.015f);
-        Rect(-.807f,.051f,.008f,.886f,"424333",-.003f);
-        Rect(-.807f,.411f,.008f,.163f,Orange,-.008f);
-        Rect(.807f,-.431f,.008f,.108f,Teal,-.004f);
+        terminal.Signal(net.Connected);
         switch(page){
         case Page.Hub:
             T(-.751f,.399f,"MOBILE TASK FORCE     RECOVERY 09",.0218f,Teal,false);
-            T(.749f,.399f,"NIGHT  01     +     V"+Application.version,.02f,Fade,false,TextAnchor.MiddleRight);
+            T(.749f,.399f,"FIELD TERMINAL    /    V"+Application.version,.02f,Fade,false,TextAnchor.MiddleRight);
             Rule(.352f);
             Crest(-.589f,.135f,.311f);
             T(-.342f,.209f,"HOLLOW ACRE",.114f);
             T(-.33f,.092f,"SCP-3199    /    HUMANS, REFUTED",.026f,Orange,false);
-            T(-.735f,-.074f,"Freeze the nests and capture the adult at the cattle pen.",.0237f,Pale,false);
+            T(-.735f,-.074f,"Freeze all three nests. Trap the adult in the cattle pen.",.0237f,Pale,false);
             Add("solo","PLAY SOLO",-.496f,-.194f,.493f,.123f,true,.046f);
             Add("join","JOIN A SQUAD",.037f,-.194f,.528f,.123f,false,.043f);
-            Add("fit","BODY FIT",.539f,-.194f,.42f,.123f,false,.042f);
+            Add("fit",pilot.calibrated?"BODY FIT":"FIT FIRST",.539f,-.194f,.42f,.123f,!pilot.calibrated,.042f);
             Add("gear","ARMORY",-.562f,-.345f,.358f,.096f);
             Add("guide","CONTROLS",-.183f,-.345f,.356f,.096f);
             Add("info","UPDATES",.195f,-.345f,.356f,.096f);
@@ -151,7 +159,7 @@ public class Panel {
             Add("gear",kit.weapon>0?GunView.Names[kit.weapon]:"CHOOSE WEAPON",.467f,.078f,.557f,.113f,false,.039f);
             Add("fit","BODY FIT",.328f,-.057f,.276f,.096f);
             Add("guide","CONTROLS",.618f,-.057f,.263f,.096f);
-            Add("hide","WALK THE ARMORY",.468f,-.182f,.559f,.103f);
+            Add(kit.onGround?"recover":"hide",kit.onGround?"RECOVER WEAPON":"WALK THE ARMORY",.468f,-.182f,.559f,.103f);
             bool lead=!net.Connected||net.IsHost&&net.AllReady;
             bool isReady=net.Connected&&net.Peers[net.LocalId].Ready;
             Add(lead?"deploy":"ready",lead?"BEGIN BRIEFING":isReady?"CANCEL READY":"READY UP",-.31f,-.352f,.872f,.12f,true,.045f);
@@ -162,35 +170,39 @@ public class Panel {
 
         case Page.Gear:
             Header("EQUIPMENT","CHOOSE YOUR WEAPON");
-            T(-.745f,.173f,"Both kits include three spare magazines.",.024f,Pale,false);
+            T(-.745f,.173f,"Selection clips a gun to your right hip. Hold grip there to draw.",.024f,Pale,false);
             Rect(-.383f,-.046f,.72f,.321f,"22251f",-.004f);
             Rect(.383f,-.046f,.72f,.321f,"22251f",-.004f);
             for(int i=0;i<2;i++){
                 float left=i==0?-.693f:.071f;
                 var eq=kit.weapon==i+1;
-                T(left,.045f,i==0?"KESTREL  A9":"HARRIER  C4",.061f,eq?Teal:Paper);
-                T(left,-.033f,i==0?"15 rounds   /   semi-auto":"30 rounds   /   full-auto",.023f,Fade,false);
-                Add(i==0?"pistol":"carbine",eq?"EQUIPPED":i==0?"TAKE PISTOL":"TAKE CARBINE",left+.31f,-.137f,.625f,.086f,!eq,.032f);
+                T(left,.049f,i==0?"KESTREL  A9":"HARRIER  C4",.045f,eq?Teal:Paper);
+                terminal.Print(face,i,left+.505f,.019f);
+                T(left,-.022f,i==0?"15 rounds  /  semi-auto":"30 rounds  /  full-auto",.0204f,Fade,false);
+                Add(i==0?"pistol":"carbine",eq?"SELECTED":i==0?"ISSUE PISTOL":"ISSUE CARBINE",left+.31f,-.137f,.625f,.086f,!eq,.032f);
             }
-            T(-.739f,-.28f,"Swap at the bench. Practice targets are on the opposite wall.",.021f,Teal,false);
+            T(-.739f,-.28f,"Three vest magazines. You can also pick up a gun directly at the bench.",.021f,Teal,false);
             Add("guide","RELOAD GUIDE",-.456f,-.383f,.581f,.083f);
             Back();Footer();break;
         case Page.Manual:
             Header("CONTROLS","TOUCH CONTROLLERS");
-            string[] controls={"Move / run","Snap turn","Headlamp","Use / aid","Fire","Take gun","Support","Release mag","Draw mag","Load","Chamber","Menu"};
-            string[] input={"Left stick / click","Right stick","B","Hold X near target","Right trigger","Right grip at rack","Left grip on barrel","A or pull it free","Left grip at chest","Push mag into well","Grip slide, pull, let go","Y"};
+            string[] controls={"Move / run","Turn","Headlamp","Use / aid","Pick up","Stow","Fire","Support","Release mag","Draw mag","Load","Chamber"};
+            string[] input={"Left stick / click","Right stick","B","Press switch / hold X","Hold either grip","Let go at right hip","Trigger on gun hand","Grip fore-end","A or pull it free","Grip one on vest","Push into mag well","Pull slide or handle"};
             for(int i=0;i<12;i++){
                 float x=i>=6?.033f:-.743f;float y=.161f-.076f*(i%6);
                 T(x,y,controls[i],.031f,Teal);
                 T(x+.228f,y,input[i],.0227f,Paper,false);
             }
-            T(-.742f,-.308f,"Return partial mags to an open pouch. Click the right stick to release a locked bolt.",.0179f,Orange,false);
+            T(-.742f,-.294f,"Release to drop. Let go of the action to chamber. Click your gun-hand stick for bolt release.",.0179f,Orange,false);
+            Add("instructions",pilot.tips?"TIPS  ON":"TIPS  OFF",-.588f,-.385f,.31f,.083f,false,.03f);
+            Add("subtitles",pilot.captions?"CAPTIONS  ON":"CAPTIONS  OFF",-.24f,-.385f,.355f,.083f,false,.03f);
+            Add("turning",pilot.turnStyle==2?"SMOOTH TURN":pilot.turnStyle==1?"SNAP  45°":"SNAP  30°",.169f,-.385f,.413f,.083f,false,.03f);
             Back();Footer();break;
         case Page.Fit:
             Header("CALIBRATION","FIT YOUR BODY");
             T(-.741f,.152f,"Stand upright and look ahead.",.045f,Teal);
-            T(-.741f,.066f,"Extend both arms sideways at shoulder height. Hold still.",.024f,Paper,false);
-            T(-.741f,.008f,"Lower your body to crouch. Look down to reach your vest.",.024f,Pale,false);
+            T(-.741f,.066f,"Reach forward at shoulder height, hands shoulder-width apart.",.024f,Paper,false);
+            T(-.741f,.008f,"Thumbs up. Keep both wrists straight for a second.",.024f,Pale,false);
             status=T(-.741f,-.118f,"",.048f,Orange);
             help=T(-.741f,-.218f,"",.024f,Fade,false);
             Add("refit","MEASURE AGAIN",-.464f,-.372f,.56f,.092f);
@@ -217,7 +229,9 @@ public class Panel {
             T(.152f,.064f,"A    Drop magazine",.024f,Pale,false);
             T(.152f,.006f,"B    Headlamp",.024f,Pale,false);
             T(.152f,-.052f,"Y    Resume",.024f,Pale,false);
-            T(-.731f,-.183f,"The mission continues while this panel is open.",.023f,Orange,false);
+            if(kit.onGround&&w.health[net.Connected?net.LocalId:0]>0)
+                Add("recover","RETURN GUN TO HIP",.423f,-.163f,.577f,.085f,false,.031f);
+            T(-.731f,-.183f,"Mission still active",.023f,Orange,false);
             Add("hide","RESUME",-.487f,-.342f,.517f,.119f,true,.041f);
             Add("guide","CONTROLS",.015f,-.342f,.418f,.119f);
             Add("abort","LEAVE MISSION",.501f,-.342f,.489f,.119f);Footer();break;
@@ -302,7 +316,7 @@ public class Panel {
         if(!status)return;
         if(page==Page.Join)Change(status,Short(error.Length>0?error:net.Connecting?net.Status:net.Status=="Offline"?"Enter the room from your friend's host app.":net.Status,78));
         if(page==Page.Fit){
-            Change(status,pilot.measuring?pilot.fitStatus+"   "+Mathf.Min(100,(int)(pilot.fitSeconds*95))+"%":pilot.accepted?"FIT SAVED":"MEASURING");
+            Change(status,pilot.measuring?pilot.fitStatus+"   "+Mathf.Min(100,(int)(pilot.fitSeconds*95))+"%":pilot.accepted?"FIT SAVED":"READY TO MEASURE");
             Change(help,"Standing eye height    "+pilot.height.ToString("F2")+" m      Arm reach    "+(pilot.reach*100).ToString("0")+"%");
         }
         if(page==Page.About)Change(status,Short(updates.Status,60));
@@ -324,7 +338,7 @@ public class Panel {
         if(!Visible)return;
         delay-=dt;
         if(Key(w)!=signature)Refresh(w);
-        Live(w);
+        if((nextText-=dt)<=0){nextText=page==Page.Fit?.063f:.111f;Live(w);}
         var hand=pilot.r.tracked?pilot.r:pilot.l;
         Vector3 origin=hand.pose.position;
         var direction=hand.aim*Vector3.forward;

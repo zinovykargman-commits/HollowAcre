@@ -13,6 +13,7 @@ public sealed class Containment {
     readonly Transform gate;
     readonly TextMesh trapName;
     readonly Transform traveler,beam;
+    readonly EggHandoff handoff=new EggHandoff();
     readonly Transform[] tags=new Transform[4];
     readonly Transform[] vapor=new Transform[18];
     readonly Renderer[] vaporSurface=new Renderer[18];
@@ -23,6 +24,35 @@ public sealed class Containment {
     readonly Color hotColor=Hex("ee813c"),coldColor=Hex("7fcbe3");
     int previous=-1;
     float close;
+    readonly Transform gateCap;
+    readonly Transform[] level=new Transform[4];
+    void Gauge(int index,TextMesh line,float width){
+        Transform plate=line.transform;
+        float dy=index==3?-.055f:-.039f;
+        Solid(plate,"Meter trough",new Vector3(0,dy,-.0024f),new Vector3(width,.008f,.0011f),"28332e",1.1f);
+        level[index]=Solid(plate,"Coolant meter",new Vector3(0,dy,-.0036f),new Vector3(.001f,.008f,.001f),index==3?Amber:"83d5fd",1.1f);
+    }
+    void Indicate(int i,float f){
+        var t=level[i];var s=t.localScale;
+        float width=i==3?.478f:.293f;
+        float v=Max(.0001f,f)*width;
+        if(Abs(s.x-v)<.00025f)return;
+        var p=t.localPosition;p.x=(v-width)*.5f;t.localPosition=p;s.x=v;t.localScale=s;
+    }
+    readonly Renderer gateFace;
+    readonly float[] travel = new float[4];
+    public int button = -1;
+    // Local feedback is immediate even when waiting for progress from the leader.
+    public float Deflection(int k)=>k<0||k>3?0:travel[k]*(k==3?.0115f:.021f);
+    public static Vector3 Pad(int k)=>k==3?Plan.Switch-Y*.02f-Z*.396f:Plan.Stations[k]+Y*.325f;
+    public static bool Contact(int k,Vector3 point,bool retain){
+        if(k<0||k>3)return false;
+        var n=k==3?-Z:Y;
+        var delta=point-Pad(k);
+        float depth=Vector3.Dot(n,delta);
+        float r=(k==3?.094f:.079f)+(retain?.022f:0);
+        return depth>(retain?-.13f:-.085f)&&depth<(retain?.059f:.022f)&&(delta-n*depth).sqrMagnitude<r*r;
+    }
     public Containment(Yard y){
         farm=y.root;surface=Ovoid();
         for(int i=0;i<3;i++){
@@ -43,6 +73,7 @@ public sealed class Containment {
             glow[i]=Glow(farm,t+Y*.044f,Vector2.one*.296f,"ffffff",.42f);
             int s=i==1?-1:1;
             labels[i]=Label(farm,"",Plan.Stations[i]+Y*.095f+X*s*.344f,.046f,Amber,true,yaw:-90*s);
+            Gauge(i,labels[i],.293f);
             var looseEgg=loose[i]=Node("Laid",farm);
             looseEgg.localScale=new Vector3(.186f,.289f,.18f);
             Draw(looseEgg,surface,Art.flesh);
@@ -58,6 +89,11 @@ public sealed class Containment {
         fence.Dump();gate=fence.root;gate.SetParent(farm,false);gate.gameObject.SetActive(false);
         gateShadow=SoftShadow(farm,7.35f,1.26f);gateShadow.position=origin+Y*.012f;
         trapName=Label(farm,"",Plan.Switch+Y*.366f-Z*.21f,.053f,Amber,true);
+        Gauge(3,trapName,.478f);
+        Label(farm,"PRESS  /  HOLD X",Plan.Switch-Y*.192f-Z*.338f,.024f,"e3bf86",true);
+        gateCap=Solid(farm,"Contact",Pad(3)+Z*.012f,new Vector3(.152f,.012f,.152f),"ffffff",.79f,PrimitiveType.Cylinder);
+        gateCap.localRotation=Quaternion.Euler(-90,0,0);
+        gateFace=gateCap.GetComponent<Renderer>();
         for(int i=0;i<2;i++)warnings[i]=Glow(farm,origin+X*((i*2-1)*3.48f)+Y*3.33f-Z*.29f,Vector2.one*1.382f,Red,.73f);
         traveler=Node("Egg passage",farm);Draw(traveler,surface,Art.flesh);
         beam=Glow(farm,Plan.Truck+Y*1.66f,Vector2.one*1.671f,Mint,.372f);
@@ -80,7 +116,7 @@ public sealed class Containment {
                 float q=i/(float)n*PI*2;int ix=j*(n+1)+i;
                 Vector3 d=new Vector3(Cos(q),0,Sin(q));v[ix]=Y*h+d*r;
                 norm[ix]=(Y*(h+.052f)+d*r).normalized;uv[ix]=new Vector2(i/(float)n*.686f,t*.994f);
-                colors[ix]=Ink(j<3?"885f51":j<6?"af8b70":j>=11?"d7cfaa":"d7b797",.28f);
+                colors[ix]=Ink(j<3?"744739":j<6?"896151":j>=11?"968971":"927b61",.458f);
                 if(i==n||j==k)continue;
                 indices[x++]=ix;indices[x++]=ix+n+2;indices[x++]=ix+1;
                 indices[x++]=ix;indices[x++]=ix+n+1;indices[x++]=ix+n+2;
@@ -88,16 +124,12 @@ public sealed class Containment {
         }
         var mesh=new Mesh{name="3199 / ovum"};mesh.vertices=v;mesh.normals=norm;mesh.uv=uv;mesh.colors32=colors;mesh.triangles=indices;mesh.RecalculateBounds();return mesh;
     }
-    public void Reset(){close=0;previous=-1;gate.gameObject.SetActive(false);}
+    public void Reset(){button=-1;Array.Clear(travel,0,4);close=0;previous=-1;gate.gameObject.SetActive(false);}
     public void Tick(Mission w,Vector3 eye,float dt,Specimen adult){
-        var a=w.beings[0];
-        bool spitting=a.state==BehaviourState.Retch&&a.age>.806f&&a.age<1.386f;
-        traveler.gameObject.SetActive(spitting);
-        if(spitting){
-            float f=InverseLerp(.806f,1.386f,a.age);
-            traveler.position=adult.head.TransformPoint(new Vector3(0,.053f,.098f+.186f*f));
-            traveler.rotation=adult.head.rotation*Quaternion.Euler(-37,0,0);traveler.localScale=new Vector3(.07f,.11f,.071f)*(.39f+.619f*f);
-        }
+        for(int i=0;i<4;i++)travel[i]=MoveTowards(travel[i],button==i?1:0,dt*17.6f);
+        gateCap.localPosition=Pad(3)+Z*(.012f+.0115f*travel[3]);
+        Paint(gateFace,w.trapped?coldColor:w.ice!=7?new Color(.38f,.137f,.081f):w.lure==0||w.Inside?hotColor:Hex("e3402a"));
+        handoff.Present(w,adult,traveler);
         for(int i=0;i<3;i++){
             bool cold=w.Cold(i);float amount=w.chill[i];
             if(w.ice!=previous){
@@ -108,8 +140,9 @@ public sealed class Containment {
             }
             Vector3 delta=eye-Plan.Nests[i];
             if(delta.sqrMagnitude<227){
+                Indicate(i,amount);
                 Paint(switchTop[i],Color.Lerp(hotColor,coldColor,amount));
-                lever[i].localPosition=Plan.Stations[i]+Y*(.308f-.022f*amount);
+                lever[i].localPosition=Plan.Stations[i]+Y*(.308f-.021f*Max(travel[i],cold?1:0));
                 float life=cold?0:Pow(Max(0,Sin(w.time*(2.04f+i*.184f)+i*4.3f)),8);
                 clusters[i].localScale=Vector3.one+Y*life*.031f;
                 clusters[i].localRotation=Quaternion.Euler(0,0,life*1.77f);
@@ -127,14 +160,7 @@ public sealed class Containment {
                 u.position=Plan.Nests[i]+dir*(.381f+step*.835f)+Y*(.347f+.25f*step+Sin(step*PI)*.26f);
                 u.localScale=Vector3.one*Sin(PI*step)*1.177f;Face(u,eye);
             }
-            var c=w.eggs[i];var t=loose[i];
-            if(t.gameObject.activeSelf!=c.live){t.gameObject.SetActive(c.live);looseShade[i].gameObject.SetActive(c.live);}
-            if(!c.live)continue;
-            float air=c.source<0?SmoothStep(0,1,InverseLerp(9.994f,10.6f,c.left)):0;
-            t.position=c.spot+Y*.262f+air*(adult.head.position-c.spot-Y*.257f)+Y*(4*air*(1-air)*.366f);
-            t.localScale=new Vector3(.186f,.289f,.18f)*(1-.642f*air);
-            t.rotation=Quaternion.Euler(air*81+5,13.62f*i,24*Sin(w.time*11.2f)*InverseLerp(5,0,c.left)+13);
-            looseShade[i].position=c.spot+Y*.012f;
+            handoff.Move(i,w,adult,loose[i],looseShade[i],dt);
         }
         previous=w.ice;
         if(w.trapped){
@@ -142,6 +168,7 @@ public sealed class Containment {
             close=Min(1,close+dt*1.746f);gate.position=Y*(3.285f*(1-close*close));
         }
         string prompt=w.trapped?"SEALED":w.ice!=7?"OFFLINE":w.lure==0?"ACTIVATE LURE":w.Inside?"CLOSE GATE":"CALLING";
+        Indicate(3,w.trapped?1:w.gate);
         Change(trapName,prompt);trapName.color=Hex(w.trapped?Mint:Amber);
         for(int i=0;i<2;i++){
             var f=warnings[i];bool glowOn=!w.trapped&&w.lure>0&&Sin(w.time*8+i*3.14f)>.06f;

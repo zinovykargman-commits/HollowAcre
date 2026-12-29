@@ -36,17 +36,23 @@ $env:ACRE_SHOTS = (New-Item -Force -ItemType Directory -Path '.\qa\gallery').Ful
 
 - **-gallery** captures the scene, weapon and creature poses and runs the range, body fit and mission checks. Look for **HA_BENCH**, **HA_MISSION_PROOF** and **HA_GALLERY_DONE**.
 - **-flow** exercises selection, briefing, firing, reloading, navigable routes, all three nest interactions, containment, extraction and replay. Add **-blackout** for the darker variant. Check **HA_TOUR_END**.
+- **-handling** checks grip, stow, throws, wall contact, recovery, support-hand alignment, body fit and downward views. **-practiceproof** checks a manual magazine swap with each hand, partial recovery, chambering, the physical switches and 256 magazine throws across uneven terrain.
+- **-briefproof** records the briefing gestures. **-horrorproof** checks creature motion, contact with the ground and the one-shot close attack when the player goes down.
+- **-drill -rushes** captures first-person handling in the armory. Omit **-rushes** for the 22-second range clip. Run **python Authoring/drill_sound.py** followed by the name of the capture directory under **qa/** to mux the synced game sounds.
 - **-updateproof** requests the latest public release through the game panel. The assertion expects the installed version to be current. To use an older build to verify a newer stable release, set **ACRE_EXPECT_UPDATE** to its three-part version number without the leading v.
-- **-multiplayer** expects three test players with distinct **ACRE_NAME** and **ACRE_SHOTS** values and the same **ACRE_LOCALPORT**. Use a loopback server on that port. Set **ACRE_BLACKOUT=1** on all players to test the shared power constraint.
+- **-multiplayer** expects three test players with distinct **ACRE_NAME** and **ACRE_SHOTS** values and the same **ACRE_LOCALPORT**. Use a loopback server on that port. Set **ACRE_BLACKOUT=1** on all players to test the shared power constraint. Set **ACRE_AID=1** on all three to include an incapacitation and rescue. The test uses simulated Touch input to drop, retrieve and reload each player's own equipment while both teammates observe. With **ACRE_HANDOVER=1**, start a fourth client with another name and folder. The first will disconnect in the field. The remaining three have to finish the same mission, extract and ready up again.
+- **-paceproof** moves through six views including three posed teammates. It logs Windows simulation time, frame intervals, managed allocations on the main thread and upper bounds on visible geometry. These counters exclude network processing and the geometry figures do not measure rasterized triangles. They are intended to compare changes on the same machine.
 - **-reel -rushes** exports selected frames. The full **-reel** writes about 8.2 GB of raw video at 1600 × 900. Use **Authoring/dub.py** with the QA folder name under **qa/** to render the edited preview. The script imports NumPy, SciPy, SoundFile and imageio-ffmpeg.
 
 The automated players drive simulated controls. Multiplayer fixtures position operators at the test sites and advance the briefing. Desktop captures and simulated XR input do not measure frame rate, comfort or tracking on a physical headset.
 
 ## Models and environment
 
-The playable meshes, surfaces and audio are already in **HollowAcre/Assets/HollowAcre/Resources**. Rebuilding those assets is optional. **Authoring/Officer.blend**, **Authoring/Specimen3199.blend** and the two [armory scenes](ArmsArt/README.md) can be edited in Blender 5.2.3. Character posing, eye movement, gait, inertia and controller response run in Unity.
+The playable meshes, surfaces and audio are already in **HollowAcre/Assets/HollowAcre/Resources**. Rebuilding those assets is optional. **Authoring/Counter.blend**, **Authoring/Gloves.blend**, **Authoring/Officer.blend**, **Authoring/Specimen3199.blend** and the two [armory scenes](ArmsArt/README.md) can be edited in Blender 5.2.3. Character posing, eye movement, gait, inertia and controller response run in Unity.
 
-**Authoring/acre_mesh.py** defines the HAC2 export. To regenerate a complete set from scratch, use Blender background mode to run **operator_kit.py** and **specimen.py**, then export the full [A9 and C4](ArmsArt/README.md), run **distance.py**, and finally run **patina.py** once on the fresh outputs to bake ambient occlusion. These generator scripts overwrite the corresponding working assets. Work on copies to preserve hand edits. **ground.py** uses NumPy and SciPy to generate the contact and stain atlas from the fixture list.
+**Authoring/acre_mesh.py** defines the HAC2 export. To regenerate a complete set from scratch, use Blender background mode to run **cradles.py**, **operator_kit.py**, **glove.py** and **specimen.py**, then export the full [A9 and C4](ArmsArt/README.md), run **distance.py**, and finally run **patina.py** once on the fresh outputs to bake ambient occlusion. These generator scripts overwrite the corresponding working assets. Work on copies to preserve hand edits. **ground.py** uses NumPy and SciPy to generate the contact and stain atlas from the fixture list. **Counter.blend** contains the two stamped and rubber-lined rests. Their contact shapes and placement live in **GunView.SetOnStand**.
+
+For the optional creature animation reference, set **ACRE_MOTION=1** for a **-horrorproof** run. Copy **Motion3199.bin** from the capture to **Authoring**. In that directory run `blender -b Specimen3199.blend --python-exit-code 1 --python action3199.py` to attach seven editable actions sampled at 36 fps to the rig. The game drives the creature at runtime. **histology.py** builds its packed skin texture. **textile.py** builds the fabric detail map and requires Pillow, NumPy and SciPy.
 
 ## Lighting and printed materials
 
@@ -59,6 +65,6 @@ python Authoring/ground.py (Join-Path $env:ACRE_SHOTS 'lamps.txt')
 
 Rebuild after the bake. Look for both **HA_BAKE** lines in the player log to confirm all surface charts bound. Set **ACRE_REDUCED** to **1** to exercise the Quest 2 foliage and anti-aliasing settings in desktop QA. This does not measure headset performance.
 
-**Authoring/Survey.cs** and **Authoring/Canopy.cs** are separate Windows print and foliage generators. Each takes the path of its output PNG as the only argument. Compile each separately with the .NET Framework C# compiler and System.Drawing. Their outputs are already included as **Survey.png** and **Canopy.png**.
+Compile the Windows art generators separately with the .NET Framework C# compiler and **/r:System.Drawing.dll**. **Survey.cs**, **Canopy.cs** and **Thicket.cs** each take the path to their own output PNG as the only argument. **FieldKit.cs** takes three paths in order, **FieldKit.png**, the project’s font directory and **Workshop.png**. The generated textures are already in the project.
 
 See the [art, sound and license credits](LICENSE.md).

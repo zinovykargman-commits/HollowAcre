@@ -5,6 +5,7 @@ from math import cos,sin,pi,exp,sqrt
 root=pathlib.Path(__file__).resolve().parent
 sys.path.insert(0,str(root))
 from acre_mesh import export
+from cloth_finish import finish
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene=bpy.context.scene
 scene.unit_settings.system='METRIC'
@@ -111,12 +112,52 @@ for s in (-1,1):
     if s<0:
         box('Aid',(s*.256,.013,.925),(.012,.047,.014),med)
         box('Aid',(s*.257,.013,.925),(.012,.014,.047),med)
+# Right belt retaining clamp, indexed to the grip of either assigned weapon.
+box('Belt loop',(.233,.094,.986),(.059,.077,.109),dark,.009)
+box('Clip base',(.26,.12,.968),(.028,.122,.143),flex,.006)
+box('Socket',(.273,.138,.943),(.017,.083,.063),rubber,.006)
+for i in (-1,1):
+    box('Clip rail',(.29,.14+i*.034,.93),(.039,.018,.074),plate,.005)
+    oval('Pin',(.286,.114+i*.04,.997),(.008,.007,.008),metal,8,5)
+curve('Lanyard',[(.20,.126,.966),(.227,.151,.864),(.265,.146,.874),(.28,.142,.94)],.0045,rubber,8)
 tag('Core',0,0,1.019)
 loft('Field jacket',[(.99,0,0,.161,.122),(1.047,0,.003,.161,.128),(1.074,0,.006,.165,.125),(1.11,0,-.01,.154,.109),(1.175,0,-.006,.161,.12),(1.31,0,0,.188,.139),(1.382,0,-.007,.214,.133),(1.43,0,-.013,.238,.114),(1.466,0,-.01,.226,.087),(1.511,0,-.009,.078,.079)],cloth,20,.008)
 loft('High collar',[(1.448,0,-.008,.124,.119),(1.494,0,-.01,.102,.11),(1.53,0,-.022,.096,.093),(1.564,0,-.024,.091,.088)],dark)
 loop('Collar hem',1.514,0,-.009,.105,.109,.022,pleat)
-box('Carrier front',(0,.106,1.275),(.329,.125,.382),green,.039)
-box('Ballistic plate',(0,.16,1.291),(.308,.045,.32),plate,.028)
+# Pre-curved plate with relieved shoulder corners, bound seam and soft insert.
+def carrier(n,levels,material):
+    rows=[];tones=[]
+    for z,width,depth,thick in levels:
+        row=[]
+        for i in range(28):
+            a=i*2*pi/28
+            x=width*math.copysign(abs(cos(a))**.57,cos(a))
+            f=math.copysign(abs(sin(a))**.48,sin(a))
+            sweep=.029*(x/max(.118,width))**2
+            row.append((x,depth+f*thick-sweep,z))
+            tones.append(.8+.17*max(0,f)-.07*abs(x)/width)
+        rows.append(row)
+    rings(n,rows,material,tones)
+carrier('Carrier / padded front',[(1.067,.136,.119,.018),(1.081,.161,.116,.039),(1.112,.175,.116,.049),
+    (1.263,.17,.122,.049),(1.324,.16,.122,.048),(1.391,.123,.118,.046),(1.42,.104,.11,.035),
+    (1.426,.099,.111,.023)],green)
+carrier('Plate / outer panel',[(1.105,.13,.159,.012),(1.122,.158,.156,.02),(1.254,.16,.16,.023),
+    (1.30,.148,.158,.024),(1.343,.129,.154,.022),(1.383,.096,.151,.019),
+    (1.391,.088,.149,.014)],plate)
+for s in (-1,1):
+    curve('Piped seam',[(s*.14,.147,1.154),(s*.155,.149,1.233),(s*.145,.151,1.296),
+        (s*.128,.152,1.329),(s*.101,.154,1.366),(s*.086,.153,1.382),(s*.034,.164,1.388),(0,.165,1.388)],.004,web,7)
+    curve('Shoulder loop',[(s*.095,.126,1.403),(s*.082,.13,1.429),(s*.06,.145,1.437),
+        (s*.029,.146,1.436),(s*.023,.13,1.416)],.0044,flex,7)
+    for j in range(2):
+        y=.124+j*.011
+        curve('Bound collar',[(0,y,1.419),(s*.037,y-.001,1.421),(s*.063,y-.009,1.426),
+            (s*.083,y-.017,1.424),(s*.103,y-.034,1.415)],.0046,web if j else green,7)
+    for k in range(6):
+        u=(k+.5)/6
+        z=1.303+.075*u
+        x=.128-.051*u
+        tube('Edge stitch',(s*x,.154,z),(s*(x-.006),.155,z+.008),.00083,buckle,4)
 box('Foam back',(0,-.106,1.285),(.33,.128,.396),green,.037)
 box('Field pack',(0,-.197,1.258),(.31,.145,.363),dark,.046)
 box('Pack flap',(0,-.26,1.306),(.265,.053,.197),green,.025)
@@ -138,28 +179,48 @@ for s in (-1,1):
     box('Quick release',(s*.121,.172,1.392),(.065,.032,.061),flex,.009,(-.419,0,-s*.107))
     box('Lock bar',(s*.121,.191,1.397),(.044,.011,.013),buckle,.002,(-.42,0,0))
     box('Trim',(s*.116,.189,1.36),(.032,.013,.012),yellow)
+    for loc in (.25,.54,.8):
+        v=V(belt[1]).lerp(V(belt[2]),loc)
+        for side in (-1,1):
+            a=v+V((.015*side,.006,.018))
+            tube('Harness stitching',a,a+V((.001,-.011,.004)),.00129,buckle,5)
     for k in range(3):
         box('Plate weave',(s*.066,.187,1.095+k*.049),(.133,.014,.026),web,.002)
     box('Rescue strap',(s*.139,-.201,1.356),(.048,.113,.167),web,.007)
     box('Pull tab',(s*.134,-.266,1.371),(.03,.021,.076),yellow,.005)
     box('Strobe',(s*.122,-.232,1.448),(.038,.069,.018),glow,.003)
-box('Patch',(0,.186,1.386),(.159,.022,.069),dark,.008)
-for j in range(4):box('IR',(j*.024-.036,.2,1.389),(.012,.004,.024),glow if j!=3 else yellow,.001,(0,-.41,0))
+box('Patch',(0,.172,1.346),(.142,.012,.046),dark,.005)
+for j in range(4):box('IR',(j*.019-.03,.179,1.346),(.011,.004,.018),web if j!=3 else yellow,.001,(0,-.41,0))
+for z in (1.255,1.304):
+    for s in (-1,1):
+        box('Anchor tape',(s*.072,.182,z),(.136,.012,.023),green,.003)
+        for i in range(4):
+            box('Loop stitch',(s*(.016+.029*i),.19,z),(.003,.0026,.023),web,.0008)
 box('Transceiver',(-.207,-.088,1.376),(.063,.084,.146),flex,.009)
 curve('Antenna',[(-.208,-.108,1.41),(-.216,-.122,1.534),(-.243,-.151,1.676)],[.008,.005,.004],rubber)
 curve('Comm lead',[(-.215,-.074,1.412),(-.221,.05,1.46),(-.157,.108,1.496),(-.115,.112,1.506),(-.072,.07,1.527)],.006,flex,7)
 # Three distinct open pouches, and only three
 for j in range(3):
-    s=j-1;x=s*.109;y=.259-.017*abs(s);z=1.211
-    pivots['Slot'+str(j)]=(x,y,z+.054)
-    box('Mount',(x,y-.061,z),(.098,.045,.134),dark,.008)
+    s=j-1;x=s*.106;y=.245-.014*abs(s);z=1.155-.006*abs(s)
+    pivots['Slot'+str(j)]=(x,y,z+.043)
+    box('Mount',(x,y-.059,z),(.094,.042,.126),dark,.009)
+    # Folded gussets and seam binding on the Cordura pockets.
+    for k in (-1,1):
+        curve('Pocket seam',[(x+k*.042,y+.051,z+.061),(x+k*.043,y+.052,z+.015),
+             (x+k*.041,y+.051,z-.029),(x+k*.038,y+.05,z-.057)],.0017,web,6)
+        for u in range(6):
+            n=z+.044-u*.017
+            tube('Pocket tack',(x+k*.039,y+.052,n),(x+k*.039,y+.052,n+.008),.00071,buckle,5)
+    curve('Retention cord',[(x-.03,y+.05,z+.043),(x-.038,y+.045,z+.068),(x-.035,y-.026,z+.075),(x-.026,y-.057,z+.052)],.0027,dark,7)
     for i in (-1,1):
         box('Side seam',(x+.047*i,y,z),(.014,.093,.143),green,.005)
         box('Front lip',(x,y+.043*i,z),(.094,.015,.139),green,.006)
         box('Rim',(x,y+.044*i,z+.063),(.103,.017,.013),web,.002)
         box('Edge',(x+.047*i,y,z+.062),(.015,.093,.013),web,.002)
     box('Base',(x,y,z-.063),(.105,.092,.027),dark,.006)
-    box('Elastic',(x,y+.053,z),(.101,.01,.034),dark,.002)
+    box('Elastic',(x,y+.053,z),(.102,.009,.029),dark,.002)
+    for side in (-1,1):
+        curve('Upper stitch',[(x+side*.041,y+.05,z+.058),(x+side*.017,y+.054,z+.057),(x,y+.055,z+.057)],.00104,web,6)
     box('Retainer',(x,y+.062,z),(.022,.009,.115),web,.002)
     box('Clasp',(x,y+.067,z-.015),(.027,.01,.028),flex,.004)
     for i in range(j+1):box('Slot chevron',(x+(i-j/2)*.012,y+.069,z+.039),(.006,.007,.017),yellow)
@@ -255,43 +316,73 @@ for s,suf in ((-1,'.L'),(1,'.R')):
         strap('Chevron',(x+s*.115,i*.041,1.326),(x+s*.115,0,1.351),.012,.004,white,(1,0,0))
         strap('Chevron',(x+s*.115,i*.041,1.294),(x+s*.115,0,1.319),.012,.004,yellow,(1,0,0))
     tag('Fore'+suf,x,0,1.103)
-    loft('Sleeve',[(.812,x,0,.055,.052),(.841,x,0,.049,.053),(.86,x,0,.058,.053),(.891,x,0,.061,.062),(.929,x,.001,.059,.069),(.96,x,0,.072,.068),(1.004,x,.001,.071,.078),(1.071,x,-.003,.076,.077),(1.102,x,0,.074,.069),(1.13,x,0,.046,.052)],cloth,15,.008)
+    # Gathered sleeves with tension seams that travel into each elbow crease.
+    levels=[(.805,.044),(.823,.047),(.841,.046),(.858,.052),(.878,.051),(.892,.061),(.907,.06),
+        (.92,.056),(.931,.062),(.949,.061),(.966,.063),(.979,.068),(.989,.063),(1.005,.072),
+        (1.026,.07),(1.037,.074),(1.048,.067),(1.062,.073),(1.076,.067),(1.09,.076),(1.112,.065),(1.139,.049)]
+    def sleeve(i,j,raised=0):
+        a=j*2*pi/18.
+        z,r=levels[i]
+        amplitude=min(1,max(0,(z-.86)*13))*(.9+.17*cos(4*a+1))
+        press=(.0021*sin(5*a+7*z)+.0018*sin(7*a-19*z)+.0036*cos(a*3+z*26))
+        bias=amplitude*(.012*sin(2*a+8*z)+.008*cos(a*3-15*z))
+        rw=r+press+raised
+        return (x+cos(a)*rw,sin(a)*(rw*1.02),z+bias)
+    rows=[];shades=[]
+    for i,(z,r) in enumerate(levels):
+        rows.append([sleeve(i,j) for j in range(18)])
+        occlude=.58 if i in (2,7,9,12,16,18) else .93
+        shades.extend(occlude*(1+.16*sin(i*.63+j*2.01)) for j in range(18))
+    rings('Sleeve / compression creases',rows,cloth,shades)
+    for j in (1 if s>0 else 8,13):
+        curve('Rolled seam',[sleeve(i,j,.0014) for i in range(3,20)],.00265,dark,6)
+        for k in range(4,18,2):
+            a=V(sleeve(k,j+.15,.002));b=V(sleeve(k+1,j+.15,.002))
+            tube('Lock stitch',a.lerp(b,.15),a.lerp(b,.76),.00077,pleat,4)
+    for j in range(2):
+        a=1.11-j*.033
+        p=(x+s*.068,-.021,a)
+        box('Elbow / fastener',p,(.011,.041,.012),flex,.003,(.13,0,-s*.26))
     oval('Elbow',(x,-.047,1.096),(.074,.048,.081),rubber)
-    loop('Cuff',.846,x,0,.062,.065,.049,dark)
-    loop('Cord',.857,x,0,.063,.065,.008,pleat)
+    loop('Cuff',.84,x,0,.053,.054,.043,dark,.99)
+    loop('Cord',.858,x,0,.054,.055,.006,pleat)
+    loop('Closed edge',.82,x,0,.054,.055,.006,green)
+    for i in range(5):
+        p=(x+s*.054,-.018+i*.009,.842)
+        box('Tab / rib',p,(.004,.0045,.023),flex,.001)
     box('Tab',(x+s*.054,0,.848),(.019,.057,.026),green,.003)
     if s==-1:
         loop('Watch band',.906,x,0,.067,.069,.045,rubber)
         box('Comms face',(x-.063,0,.906),(.029,.079,.071),flex,.008)
         box('Readout',(x-.079,0,.906),(.007,.065,.055),glass,.003)
-        for j in range(4):box('Meter',(x-.083,.016-.01*j,.896),(.002,.007,.022),glow if j<3 else yellow)
-    # Local hand coordinates are relative to the tracked grip.
+        # Recesses carry a live chamber indicator and three independently lit pips.
+        for j in range(4):box('Meter',(x-.083,.016-.01*j,.896),(.002,.007,.022),rubber)
+        box('Charge slot',(x-.083,.001,.922),(.002,.04,.005),rubber)
+        for sgn in [-1,1]:
+            box('Switch guard',(x-.078,sgn*.036,.911),(.009,.004,.023),dark,.0014)
+    # The skinned hand assets have their own real phalanx chains in glove.py.
     tag('Glove'+suf,0,0,0)
-    pivots['Cuff'+suf]=(s*.033,-.064,-.029)
-    curve('Wrist',[(s*.033,-.099,-.047),(s*.031,-.066,-.033),(s*.031,-.025,-.006),(s*.031,.003,.001)],[.042,.043,.038,.043],flex,13,1.09)
-    oval('Palm',(s*.033,.003,.002),(.023,.054,.057),rubber,13,9)
-    box('Finger guard',(s*.052,.008,.006),(.017,.07,.082),dark,.009)
-    for j in range(4):
-        z=.04-j*.0235-(.006 if j else 0)
-        oval('Knuckle',(s*.052,.02-j*.004,z),(.012,.019,.014),plate,9,5)
-        box('Pleat',(s*.06,.002,z),(.008,.034,.011),pleat,.003)
-    curve('Thumb',[(s*.035,-.026,.013),(s*.018,-.029,.029),(s*-.011,-.026,.04),(s*-.026,-.005,.036),(s*-.026,.017,.03)],[.024,.022,.019,.015,.01],rubber,10)
-    curve('Thumb strip',[(s*.012,-.043,.04),(s*-.019,-.037,.047),(s*-.034,-.002,.047)],[.007,.009,.006],dark,7)
-    strap('Cuff strip',(s*.042,-.035,-.045),(s*.064,-.04,.007),.019,.012,green,(0,1,0),.002)
-    for j in range(4):
-        z=.04-j*.0235-(.006 if j else 0)
-        if j in (0,1):tag(('Index' if j==0 else 'Grip')+suf,s*.035,.017 if j==0 else .01,z)
-        # Fingers curl around the front strap. The trigger digit has its own pivot and clearance.
-        y=[.056,.030,.024,.018][j]
-        if j==0:
-            a=[(s*.035,.015,z),(s*.034,.039,z+.003),(s*.021,.053,z+.004),(s*.003,.054,z+.004),(s*-.007,.049,z+.005),(s*-.011,.037,z+.004)]
-        else:
-            a=[(s*.039,y-.027,z),(s*.031,y-.009,z+.0015),(s*.015,y+.002,z),(s*-.005,y+.001,z),(s*-.022,y-.011,z-.002),(s*-.024,y-.030,z+.001)]
-        curve('Finger',a,[.014,.013,.012,.0117,.011,.009],rubber,10,.92)
-        curve('Knuckle seam',[a[1],a[2],a[3]],[.0135,.0126,.0121],dark,9,.89)
-        curve('Grip tip',[a[4],a[5]],[.0113,.0091],flex,8)
-# remove duplicate inner wrap hidden by the vest
+    pivots['Cuff'+suf]=(s*.026,-.081,-.017)
+    pivots['Index'+suf]=pivots['Grip'+suf]=(0,0,0)
+# All grip and vest sockets are metric.
 out=root.parent/'HollowAcre'/'Assets'/'HollowAcre'/'Resources'/'Art'
+finish(scene.objects,.092,19)
 export(out/'Operator.bytes',pivots)
 bpy.ops.wm.save_as_mainfile(filepath=str(root/'Officer.blend'),compress=True)
+# Fade small bright detail at distance. Keep the three slot sockets, stance and
+# remote body dimensions identical. Distance modifiers never enter the .blend.
+world=[]
+for ob in scene.objects:
+    if ob.type!='MESH' or ob.hide_render:continue
+    importance=ob.get('part')=='Light' or ob.name.startswith(('Lens','Outlet face','Lamp bevel','Readout'))
+    if not importance and max(ob.dimensions)<.046:continue
+    if not importance and min(ob.dimensions)<.0029:continue
+    for modifier in ob.modifiers:
+        if modifier.type=='BEVEL':modifier.show_viewport=False
+    if len(ob.data.polygons)>19:
+        mod=ob.modifiers.new('Distance','DECIMATE')
+        mod.ratio=.49 if importance else .285
+    world.append(ob)
+bpy.context.view_layer.update()
+export(out/'WorldOperator.bytes',pivots,objects=world)
 

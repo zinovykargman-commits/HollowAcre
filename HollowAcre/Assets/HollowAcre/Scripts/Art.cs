@@ -22,8 +22,12 @@ public static class Art {
         if(parent)t.SetParent(parent,false);
         t.localPosition=pos;return t;
     }
+    static readonly Dictionary<string,Color> palette=new Dictionary<string,Color>(512);
+    static MaterialPropertyBlock paintBlock;
     public static Color Hex(string html){
-        if(ColorUtility.TryParseHtmlString("#"+html.TrimStart('#'),out var c))return c;
+        if(palette.TryGetValue(html,out var c))return c;
+        if(ColorUtility.TryParseHtmlString(html.Length>0&&html[0]=='#'?html:"#"+html,out c))
+            return palette[html]=c;
         return Color.magenta;
     }
     public static Color32 Ink(string hex, float rough=.6f) {
@@ -91,6 +95,8 @@ public static class Art {
         world=Material("Field");world.EnableKeyword("ACRE_TERRAIN");
         polish=Material("Field");flesh=Material("Field");flesh.SetFloat("_Style",1f);
         fabric=Material("Field");fabric.SetFloat("_Style",2f);
+        var textile=Resources.Load<Texture2D>("Art/Ripstop");
+        if(textile){fabric.SetTexture("_Ripstop",textile);fabric.EnableKeyword("ACRE_WEAVE");}
         iron=Material("Field");iron.SetFloat("_Style",3f);
         foreach(var mat in new[]{world,polish,flesh,fabric,iron,sky})mat.SetTexture("_Tissue",tex);
         shadow=Material("Decal");shadow.SetFloat("_Radial",1);shadow.color=new Color(.006f,.01f,.014f,.73f);
@@ -139,7 +145,9 @@ public static class Art {
         if((t.position-eye).sqrMagnitude>.0001f)t.rotation=Quaternion.LookRotation(t.position-eye);
     }
     public static void Paint(Renderer r,Color c,bool emit=false){
-        var p=new MaterialPropertyBlock();r.GetPropertyBlock(p);
+        // Renderer.SetPropertyBlock copies its data, so one reusable scratch
+        // block serves the main-thread status lights and silhouette tints.
+        var p=paintBlock??(paintBlock=new MaterialPropertyBlock());r.GetPropertyBlock(p);
         p.SetColor(emit?ColorID:TintID,c);r.SetPropertyBlock(p);
     }
     public static float Damp(float k,float dt)=>1-Mathf.Exp(-k*dt);

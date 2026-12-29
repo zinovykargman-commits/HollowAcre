@@ -27,6 +27,7 @@ public partial class Operation {
     }
     IEnumerator Film(bool rushes){
         Application.targetFrameRate=-1;
+        var beforePhysics=Physics.simulationMode;Physics.simulationMode=SimulationMode.Script;
         string path=Review.Dir; Directory.CreateDirectory(path);
         var cam=eye.transform;
         var r=pilot.r;var l=pilot.l;
@@ -69,6 +70,10 @@ public partial class Operation {
                         gun.Equip(part==3?1:2);gun.PrepareLastRound();
                         body.root.gameObject.SetActive(true);
                         pilot.r.first=false;pilot.r.trigger=0;l.squeeze=0;
+                        pilot.r.squeeze=1;pilot.r.Edges();
+                        var opening=Quaternion.Euler(-2.4f,4.1f,1.63f);
+                        r.pose=new Pose(At(1.977f,1.465f,part==3?-10.105f:-10.29f),opening);r.aim=opening;
+                        gun.DrawForReel();
                     }
                     if(part==5||part==6||part==7){
                         animal.Hide();
@@ -100,9 +105,15 @@ public partial class Operation {
                     Threat(part,t,u,animal,m);
                 }
                 if(part>0){
+                    if(part!=3&&part!=4){
+                        var displayLamp=Shader.GetGlobalVector("_EyeLamp");
+                        weather.Tick(fdt,eye,true,true,screenTime,0,0);
+                        Shader.SetGlobalVector("_EyeLamp",displayLamp);
+                    }
                     farm.UpdateHalos(cam.position);
                     scene.Tick(world,cam.position,fdt,animal);
                 }
+                if(part==3||part==4){Physics.SyncTransforms();Physics.Simulate(fdt);}
                 if(rushes&&(index>=samples.Length||screenTime+.0001f<samples[index]))continue;
                 yield return null;
                 if(rushes){
@@ -118,6 +129,7 @@ public partial class Operation {
             }
         }
         if(rt){rt.Release();Destroy(rt);Destroy(frame);}
+        Physics.simulationMode=beforePhysics;
         Debug.Log($"HA_REEL_END {frames} at {fps} rushes={rushes} checks={checks} failed={failed}");
         Application.Quit();
     }
@@ -131,7 +143,7 @@ public partial class Operation {
             gun=2,gunPos=point,gunRot=gunQ,ammo=30,mags=7,
             right=point-Y*.026f,rightRot=gunQ,left=point+gunQ*At(-.021f,.051f,.313f),leftRot=gunQ*Quaternion.Euler(-6,7,69),
             flags=Suit.GripL|Suit.GripR|Suit.Torch|Suit.Support|Suit.SeatedMag|Suit.Charged};
-        actor.Tick(pp,who==1?"WREN":"MOSS",view,fdt,sound,weather,100);
+        actor.Tick(pp,who==1?"WREN":who==2?"MOSS":"LANE",view,fdt,sound,weather,100);
     }
 
     void ReloadFrame(int which,float t){
@@ -145,8 +157,8 @@ public partial class Operation {
         var pos=o+Vector3.Lerp(ready,raised,busy)+Y*.008f*Sin(t*2.38f)+X*.004f*Sin(t*4.16f);
         var aim=Quaternion.Euler(-2.4f-busy*11.51f,4.1f+busy*5.29f,1.63f-busy*(rifle?14.51f:21f));
         r.pose=new Pose(pos,aim);r.aim=aim;
-        var p=new PlayerPose{root=o,yaw=0,height=1.676f,head=o+At(.048f,1.676f,.019f),headRot=Quaternion.Euler(9,0,0),right=pos,rightRot=aim,left=l.pose.position,leftRot=Quaternion.identity};
-        body.Fit(p,fdt);
+        var p=new PlayerPose{root=o,yaw=0,health=100,height=1.676f,head=o+At(.048f,1.676f,.019f),headRot=Quaternion.Euler(9,0,0),right=pos,rightRot=aim,left=l.pose.position,leftRot=Quaternion.identity};
+        body.Fit(p,fdt,0,false);
         body.kit.Show("Helmet",true);
         var angle=Quaternion.Euler(11+busy*25+2.6f*Sin(t*3),4.4f+busy*3,-4.4f*busy);
         body.head.SetPositionAndRotation(p.head-angle*Z*.121f+Z*(.078f*busy),angle);
@@ -175,7 +187,7 @@ public partial class Operation {
         r.trigger=(t>.234f&&t<.314f)||(t>3.876f&&t<3.968f)?1:0;r.first=t>.750f&&t<.805f;
         l.Edges();r.Edges();p.left=palm;p.leftRot=l.pose.rotation;
         p.flags=(l.grab?Suit.GripL:0)|(r.fire?Suit.TriggerR:0);
-        gun.Tick(fdt,ref p,true);body.Arms(p,fdt);
+        gun.Tick(fdt,ref p,true);p.flags|=Suit.EncodeInputs(l,r);body.Arms(p,fdt);
         Vector3 look=pos+aim*(rifle?At(-.042f,.046f,.12f):At(-.023f,.054f,.048f));
         Vector3 cat=pos+(rifle?At(.862f,.222f,.385f):At(.512f,.08f,.364f));
         float a=Band(t,.851f,1.237f,1.253f,1.876f);

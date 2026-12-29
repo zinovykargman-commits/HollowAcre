@@ -19,10 +19,37 @@ public partial class Operation {
         pilot.simulated=pilot.live=pilot.l.tracked=pilot.r.tracked=true;
         pilot.height=1.68f;pilot.p.height=1.68f;
         pilot.rawHead=Y*1.68f;pilot.Warp(Plan.Base);resetPose();
+        if(Array.IndexOf(args,"-briefproof")>=0){StartCoroutine(BriefProof());return;}
+        if(Array.IndexOf(args,"-paceproof")>=0){StartCoroutine(PaceProof());return;}
+        if(Array.IndexOf(args,"-drill")>=0){StartCoroutine(RangeReel(Array.IndexOf(args,"-rushes")>=0));return;}
+        if(Array.IndexOf(args,"-practiceproof")>=0){StartCoroutine(PracticeProof());return;}
+        if(Array.IndexOf(args,"-handling")>=0){StartCoroutine(HandlingProof());return;}
+        if(Array.IndexOf(args,"-horrorproof")>=0){StartCoroutine(HorrorProof());return;}
         if(Array.IndexOf(args,"-updateproof")>=0){StartCoroutine(UpdateProof());return;}
         if(Array.IndexOf(args,"-reel")>=0){StartCoroutine(Film(Array.IndexOf(args,"-rushes")>=0));return;}
         if(Array.IndexOf(args,"-multiplayer")>=0)StartMulti();
         else StartCoroutine(Tour(Array.IndexOf(args,"-menu")>=0));
+    }
+    System.Collections.IEnumerator BriefProof(){
+        Sim(75);ui.Hide();menu.Open(Page.Hidden,world);body.root.gameObject.SetActive(false);
+        weather.Clear();weather.fade=0;
+        sound.Brief(.001f);var a=new Vector3(.28f,1.625f,-77.52f);
+        Lens(a,new Vector3(-.101f,1.413f,-75.44f),36,0);armory.UpdateHalos(a);
+        int cursor=0;
+        float[] times={.02f,.725f,2.647f,5.63f,7.91f,11.27f,14.81f,17.64f,18.26f,19.26f,20.51f,23.61f,27.21f,29.24f,31.58f,34.45f,36.99f,38.81f,40.14f};
+        for(int i=0;cursor<times.Length;i++){
+            officer.Tick(a,simFrame,i*simFrame,true);
+            if(i*simFrame>=times[cursor]){
+                yield return null;Review.Shoot(eye,"gesture"+cursor,978,646);
+                if(cursor==0||cursor==2||cursor==3||cursor==8||cursor==11){
+                    Lens(new Vector3(-1.106f,1.325f,-77.05f),new Vector3(-.212f,1.28f,-75.64f),46,0);
+                    Review.Shoot(eye,"side"+cursor,978,646);
+                    Lens(a,new Vector3(-.101f,1.413f,-75.44f),36,0);
+                }
+                cursor++;
+            }
+        }
+        Debug.Log("HA_BRIEF_END "+cursor);Application.Quit();
     }
     partial void StartMulti();
     void resetPose(){
@@ -52,6 +79,16 @@ public partial class Operation {
             eye.transform.SetPositionAndRotation(t.head,t.headRot);
             StepGame(dt);
         }
+    }
+    void DrawFromHip(bool left=false){
+        if(!gun.atBelt)return;
+        var palm=left?pilot.l:pilot.r;
+        palm.squeeze=0;Sim(3);
+        var saved=palm.pose;
+        palm.pose.position=gun.hip;
+        palm.squeeze=1;Sim(3);
+        palm.pose=saved;Sim(21);
+        Check(gun.inHand&&gun.leftHanded==left,"draw from hip");
     }
     void Click(string name){
         Sim(18);
@@ -93,7 +130,17 @@ public partial class Operation {
         yield return null;Cap("room-keyboard");
         Click("home");Click("info");yield return null;Cap("release");
         Click("back");Click("guide");yield return null;Cap("controller-guide");
-        Click("back");Click("fit");yield return null;Cap("calibrate");Click("back");Click("solo");yield return null;
+        Click("instructions");Click("subtitles");Click("turning");
+        Check(!pilot.tips&&!pilot.captions&&pilot.turnStyle==1,"options switched");
+        Click("turning");Check(pilot.turnStyle==2,"continuous turning");
+        Click("instructions");Click("subtitles");Click("turning");
+        Check(pilot.tips&&pilot.captions&&pilot.turnStyle==0,"options restored");
+        Click("back");Click("fit");yield return null;Cap("calibrate");Click("back");
+        Click("hide");pilot.tips=false;
+        Position(Plan.Base,new Vector3(0,1.496f,-76.48f));Sim(36);yield return null;
+        Check(!menu.Visible&&gun.weapon==0,"explore before selection");Cap("armory-stocked");
+        pilot.tips=true;pilot.l.second=true;Sim();pilot.l.second=false;Sim(8);
+        Click("solo");yield return null;
         Check(menu.page==Page.Squad&&gun.weapon==2,"solo kit");Cap("deployment");
         bool hard=Array.IndexOf(Environment.GetCommandLineArgs(),"-blackout")>=0;
         Click("conditions");Check(world.blackout,"select blackout");Cap("blackout-prep");
@@ -101,9 +148,11 @@ public partial class Operation {
         Click("gear");yield return null;Cap("armory-panel");
         Click("pistol");Check(gun.weapon==1,"choose pistol");Click("hide");
         Position(new Vector3(1.02f,0,-77.546f),Plan.Guns[1]);Sim(34);
-        pilot.r.pose.position=Plan.Guns[1]+new Vector3(0,.176f,-.092f);
-        pilot.r.squeeze=1;Sim(4);pilot.r.squeeze=0;Sim(5);
-        Check(gun.weapon==2,"physical armory pickup");
+        pilot.r.pose.position=GunView.RestPosition(1);
+        pilot.r.squeeze=1;Sim(4);
+        Check(gun.weapon==2&&gun.inHand,"physical armory pickup");
+        pilot.r.pose.position=gun.hip;Sim(15);pilot.r.squeeze=0;Sim(5);
+        Check(gun.atBelt,"stow after pickup");
         Position(Plan.Base,new Vector3(0,1.496f,-76.48f));Sim(40);yield return null;
         Cap("armory");
         if(menusOnly){Debug.Log("HA_MENU_END passed="+checks+" failed="+failed);Application.Quit();yield break;}
@@ -119,7 +168,7 @@ public partial class Operation {
         Check(world.phase==Phase.Field,"automatic deployment");Check(gun.weapon==2&&gun.spares==3,"carbine issued");
         Position(Plan.Arrival,new Vector3(0,1.995f,-2));Sim(49);yield return null;
         Check(world.blackout==hard,"condition retained");
-        Cap("arrival");
+        Cap("arrival");DrawFromHip();
         if(hard){
             pilot.r.second=true;Sim();pilot.r.second=false;Sim(17);Cap("lights-out");
             pilot.r.second=true;Sim();pilot.r.second=false;Sim(17);
@@ -131,7 +180,7 @@ public partial class Operation {
     Vector3 AimAt(int target){
         var c=world.beings[target];
         var pos=c.pos+Y*(target==0?1.41f:.679f);
-        return (pos-pilot.r.pose.position-Y*.022f).normalized;
+        return (pos-gun.primary.pose.position-Y*.022f).normalized;
     }
     int Aggressor(){
         int found=-1;float best=12;
@@ -145,12 +194,12 @@ public partial class Operation {
     }
     int reload;
     void AutoArm(){
-        var l=pilot.l;var r=pilot.r;
-        r.first=r.stick=false;r.trigger=l.squeeze=0;
+        var l=gun.other;var r=gun.primary;
+        pilot.r.first=false;r.stick=false;r.trigger=l.squeeze=0;
         if(reload==0&&gun.loaded==0&&gun.spares>0)reload=1;
         if(reload>0){
             r.aim=r.pose.rotation=Quaternion.Euler(0,pilot.p.yaw,0);
-            if(reload<=4)r.first=true;
+            if(reload<=4)pilot.r.first=true;
             else if(reload<15){
                 int slot=gun.reserves[0]>0?0:gun.reserves[1]>0?1:2;
                 l.pose.position=body.slots[slot].position;l.squeeze=1;
@@ -193,6 +242,15 @@ public partial class Operation {
                 if(ready&&!captured){
                     yield return null;
                     Cap(shots[step]);captured=true;
+                    if(step==3){
+                        var view=gun.view;
+                        Debug.Log($"HA_LURE eye={pilot.p.head} target={gun.primary.pose.position} held={view.root.position} rot={view.root.eulerAngles} cuff={body.cuffs[1].position} gunStock={view.root.TransformPoint(0,.057f,-.269f)} tr={gun.blocked}");
+                        var t=eye.transform;var was=t.position;var prev=t.rotation;
+                        t.position=was+X*1.317f-Y*.072f;t.LookAt(was+Z*.19f-Y*.181f);ui.Hide();Cap("lure-external");
+                        t.SetPositionAndRotation(was,prev);
+                    }
+                }else if(step==3&&ready&&captured&&world.gate>.91f&&world.gate<.93f){
+                    yield return null;Cap("lure-settled");
                 }
                 j++;
             }

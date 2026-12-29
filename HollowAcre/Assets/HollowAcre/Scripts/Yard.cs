@@ -32,14 +32,14 @@ public sealed partial class Yard {
         public readonly List<Vector4> b=new List<Vector4>();
         public readonly List<int> tri=new List<int>();
         public List<Vector2> chart;
-        public void Bake(Transform group,string id,Material m){
-            if(p.Count==0)return;
+        public MeshRenderer Bake(Transform group,string id,Material m){
+            if(p.Count==0)return null;
             var mesh=new Mesh{name=id};
             if(p.Count>65534)mesh.indexFormat=IndexFormat.UInt32;
             mesh.SetVertices(p);mesh.SetNormals(n);mesh.SetColors(c);mesh.SetUVs(0,uv);mesh.SetUVs(1,b);mesh.SetTriangles(tri,0);
             if(chart!=null)mesh.SetUVs(2,chart);
             mesh.RecalculateBounds();mesh.UploadMeshData(true);
-            Art.Draw(Node(id,group),mesh,m);
+            return Art.Draw(Node(id,group),mesh,m);
         }
     }
     public Transform root;
@@ -52,7 +52,15 @@ public sealed partial class Yard {
     public Random rng=new Random(3199);
     public float R(float low=0,float high=1)=> (float)rng.NextDouble()*(high-low)+low;
     public Yard(string name){root=Node(name);}
+    [System.Diagnostics.Conditional("ACRE_QA")]
+    public void ShadePatch(Vector3 p,float rx,float rz,float strength=.57f,float yaw=0){
+        #if ACRE_QA
+        if(Mathf.Abs(p.x)>31.9f||Mathf.Abs(p.z)>31.9f)return;
+        imprints.Add(FormattableString.Invariant($"S {p.x:0.###} {p.z:0.###} {rx:0.###} {rz:0.###} {strength:0.###} {yaw:0.###}"));
+        #endif
+    }
     #if ACRE_QA
+    readonly List<string> imprints=new List<string>();
     // Export the low-level occluders and fixtures to the offline ground-lighting bake.
     void ShadowPlan() {
         if(!root.name.StartsWith("02 /"))return;
@@ -70,16 +78,27 @@ public sealed partial class Yard {
                 var p=l.pos;float power=Vector3.Dot(l.rgb,new Vector3(.38f,.51f,.11f));
                 w.WriteLine(FormattableString.Invariant($"L {p.x} {p.z} {p.y} {Mathf.Sqrt(l.r2)} {power} {l.building}"));
             }
+            foreach(var item in imprints)w.WriteLine(item);
         }
     }
     #endif
+    partial void FinishStamps();
     public void Dump(){
         #if ACRE_QA
         ShadowPlan();
         #endif
         var surface=BindLighting();
         Haze.Build(root);
-        foreach(var kv in map){kv.Value.Bake(root,"Block "+kv.Key,surface);triangles+=kv.Value.tri.Count/3;batches++;}
+        foreach(var kv in map){
+            var batch=kv.Value;
+            // An uncharted batch has no UV2 stream. Give those distant faces a
+            // white contact sampler instead of sampling an undefined coordinate.
+            var mesh=batch.Bake(root,"Block "+kv.Key,batch.chart==null?Art.world:surface);
+            RegisterStatic(kv.Key>=RoomKey?(kv.Key-RoomKey)/16:0,mesh);
+            triangles+=batch.tri.Count/3;batches++;
+        }
+        FinishStamps();
+        FinishBrushwork();
         map.Clear();Debug.Log($"HA_SCENE {root.name} {batches} chunks / {triangles} triangles");
     }
     public void Light(Vector3 p,string rgb,float intensity,float radius){
@@ -118,8 +137,16 @@ public sealed partial class Yard {
         }
         return new Vector4(col.x*floor,col.y*floor,col.z*floor,open?1:.035f);
     }
+    bool singleBatch;
     Batch Choose(Vector3 p){
-        int cell=Mathf.FloorToInt((p.x+5)/10f)+128*Mathf.FloorToInt((p.z+5)/10f);
+        int cell=singleBatch?0:Mathf.FloorToInt((p.x+5)/10f)+128*Mathf.FloorToInt((p.z+5)/10f);
+        if(roomPass>0)cell=RoomCell();
+        else if(!singleBatch&&p.z> -59&&(Mathf.Abs(p.x)>25f||Mathf.Abs(p.z-2f)>26f)){
+            // Distant trunk, bank and horizon meshes share eight coherent sectors.
+            // Keeping the fence-side cells small preserves close-range culling.
+            int sector=Mathf.FloorToInt(Mathf.Atan2(p.x,p.z)*(4f/Mathf.PI));
+            cell=2400+(sector&7);
+        }
         if(!map.TryGetValue(cell,out var t))map.Add(cell,t=new Batch());
         return t;
     }
@@ -179,6 +206,17 @@ public sealed partial class Yard {
         BoxQ((a+b)*.5f,new Vector3(width,depth==0?width:depth,v.magnitude),Quaternion.LookRotation(v,Mathf.Abs(v.normalized.y)>.99f?Vector3.forward:Vector3.up),col,tex,solid,.46f,.75f,0,4);
     }
     public void Wire(Vector3 p0,Vector3 p1,float drop,float thick,string color,int count=9){
+        if(p0.z> -59&&p1.z> -59&&thick<.031f){
+            // A swept, three-sided cable avoids double end caps at every sag
+            // sample. Keep the station's existing fixture profiles unchanged.
+            var curve=new Vector3[count+1];
+            for(int i=0;i<=count;i++){
+                float f=i/(float)count;
+                curve[i]=Vector3.Lerp(p0,p1,f)-up*(4*f*(1-f)*drop);
+            }
+            Hose(curve,thick*.657f,color,3,-1,.839f);
+            return;
+        }
         var p=p0;
         for(int i=1;i<=count;i++){
             float k=(float)i/count;
@@ -186,7 +224,8 @@ public sealed partial class Yard {
             Rod(p,q,thick,color);p=q;
         }
     }
-    public void Tube(Vector3 a,Vector3 b,float r,float r2,string color,int tex=-1,int sides=12,bool solid=false,float rough=.58f,float stretch=.4f){
+    public void Tube(Vector3 a,Vector3 b,float r,float r2,string color,int tex=-1,int sides=12,bool solid=false,float rough=.58f,float stretch=.4f,
+                     bool capped=true,bool rollUV=false){
         Vector3 axis=b-a;float len=axis.magnitude;
         if(len<.00001f)return;
         var batch=Choose((a+b)*.5f);
@@ -200,13 +239,14 @@ public sealed partial class Yard {
             float ang=2*Mathf.PI*i/sides;
             Vector3 rad=x*Mathf.Cos(ang)+y*Mathf.Sin(ang);
             Vector3 v=a+axis*t+rad*Mathf.Lerp(r,r2,t);
-            Point(batch,v,(rad+dir*((r-r2)/len)).normalized,ink,new Vector3(ang*r*stretch,t*len*stretch,tex));
+            var uv=rollUV?new Vector3(t*len*stretch,ang*r*stretch,tex):new Vector3(ang*r*stretch,t*len*stretch,tex);
+            Point(batch,v,(rad+dir*((r-r2)/len)).normalized,ink,uv);
             if(i<sides&&j<count){
                 int q=start+i+j*(sides+1);
                 batch.tri.Add(q);batch.tri.Add(q+1);batch.tri.Add(q+sides+2);batch.tri.Add(q);batch.tri.Add(q+sides+2);batch.tri.Add(q+sides+1);
             }
         }
-        for(int k=0;k<2;k++){
+        if(capped)for(int k=0;k<2;k++){
             var norm=k==0?-dir:dir;float radius=k==0?r:r2;if(radius<.002f)continue;
             int first=batch.p.Count;
             for(int i=0;i<sides;i++){
@@ -227,6 +267,8 @@ public sealed partial class Yard {
     }
     public void UpdateHalos(Vector3 eye){
         if(!root.gameObject.activeInHierarchy)return;
+        CheckInteriors(eye);
+        Ventilate(eye);
         for(int i=0;i<halos.Count;i++){
             var t=halos[i];var delta=t.position-eye;
             if(delta.sqrMagnitude>1444)continue;

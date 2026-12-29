@@ -10,28 +10,6 @@ public static partial class Site {
         y.Barrier(p+Y*(.31f*d),P(d,.616f*d,.74f*d));
     }
 
-    static void FarmPlate(Yard y,Vector3 p,float yaw,float w,float h,string text,string ink,string ground){
-        var q=Quaternion.Euler(0,yaw,0);
-        var x=q*X;var f=q*(-Z);
-        y.BoxQ(p,P(w,h,.046f),q,ground,13,false,.96f,.86f,step:2.9f);
-        var surface=p+f*.025f;
-        y.Plane(surface-Y*(h*.438f),-x*(w*.981f),Y*.009f,"494035");
-        y.Plane(surface+Y*(h*.432f),-x*(w*.981f),Y*.007f,"9e8768");
-        for(int i=-1;i<=1;i+=2) {
-            var m=surface+x*i*(w*.5f-h*.184f);
-            y.Plane(m,-x*h*.069f,Y*h*.069f,"b09c7b");
-        }
-        var tx=Label(y.root,text,surface+f*.003f,Mathf.Min(.59f*h,w*1.16f/text.Length),ink,true,yaw:yaw);
-        tx.transform.localRotation=q*Quaternion.Euler(0,0,Mathf.Sin(p.x+p.z)*.63f);
-        // Faint chips across the edge and across the old enamel lettering.
-        for(int j=0;j<12;j++){
-            float g=Mathf.Sin(j*12.521f+p.z*.493f)*.419f;
-            float v=j%3==1?.452f:j%3==0?-.434f:.122f*Mathf.Sin(j*2.81f);
-            Vector3 a=surface+f*.006f+x*(g*w)+Y*(h*v);
-            y.Blade(a,a+x*h*(.072f+(j%5)*.031f),a+Y*h*(.016f+.008f*(j%3)),j%2==0?"726354":ground,true,f);
-        }
-    }
-
     static readonly string[] strawColor={"a48a55","b7985e","856a3d","ceb780","b9a36a","82704a","967c48"};
     static void LooseStraw(Yard y,Vector3 p,float d){
         int key=Mathf.Abs(Mathf.RoundToInt(p.x*73+p.z*137+p.y*31));
@@ -41,26 +19,24 @@ public static partial class Site {
         var rim=new[]{V(0,.064f,-.368f),V(0,.011f,-.302f),V(0,.006f,.282f),
             V(0,.064f,.355f),V(0,.435f,.385f),V(0,.557f,.344f),V(0,.619f,.246f),
             V(0,.632f,-.203f),V(0,.592f,-.318f),V(0,.498f,-.369f),V(0,.291f,-.383f)};
+        y.Sheaf(p,axis,side,rim,key);
+        // Bound twice in sun-bleached polypropylene twine.
         for(int j=0;j<rim.Length;j++){
             Vector3 u=rim[j],v=rim[(j+1)%rim.Length],center=(v+u)*.5f;
             var n=Vector3.Cross(axis,v-u).normalized;
-            y.Plane(center,axis,v-u,j==0||j==1?"967a49":j>4&&j<8?"e2c98b":key%3==0?"bb9c61":"c9ae72",6,.54f,.92f,3);
-            for(int s=-1;s<=1;s+=2){
-                Vector3 off=axis*s*.497f;
-                y.Blade(u+off,v+off,p+Y*d*.307f+off,"725d38",true,axis.normalized*s);
-                y.Plane(center+axis*(s*.271f)+n*.006f,axis*.011f,v-u,"443c29",-1,.4f,.9f,3);
-            }
-        }
-        // Straw cut ends are one continuous texture. Dark endcaps beneath the
-        // irregular edges keep the volume closed when seen from floor height.
-        for(int s=-1;s<=1;s+=2){
-            Vector3 end=V(s*.502f,.308f,0);
-            y.Plane(end,-side*s*.71f,Y*(d*.501f),"bca062",6,.892f,.91f,3);
-            y.Plane(end-Y*(.27f*d),-side*s*.598f,Y*(d*.053f),"af8f54",6,.892f,.91f,3);
-            y.Plane(end+Y*(.268f*d),-side*s*.601f,Y*(d*.051f),"c7a870",6,.892f,.91f,3);
-            y.Plane(end+Y*(.302f*d),-side*s*.39f,Y*(d*.02f),"b79963",6,.892f,.91f,3);
+            for(int s=-1;s<=1;s+=2)
+                y.Plane(center+axis*(s*.271f)+n*.003f,axis*.008f,(v-u)*1.015f,"75654a",-1,.4f,.9f,3);
         }
         // Compressed horizontal sheaves, frayed ends and broken straw tufts.
+        if(p.y<.3f)y.ShadePatch(p,d*.65f,d*.536f,.73f);
+        for(int s=-1;s<=1;s+=2){
+            y.Brush(Leaf.Chaff,V(.235f*s,.635f,0),axis*.475f,side*.467f,"eec492",0,0,Y);
+            if(p.y<.3f){
+                var ground=V(s*.186f,.008f,.482f*s);
+                bool drape=Plan.Building(ground)==0;
+                y.Brush(Leaf.Chaff,ground,axis*.793f,side*.455f,"bca77d",0,0,Y,drape:drape);
+            }
+        }
         for(int i=0;i<24;i++){
             float s=i%2==0?1:-1;
             float v=y.R(.064f,.555f);
@@ -81,8 +57,10 @@ public static partial class Site {
         ServiceDrop(y);
         FarmWeeds(y);
         y.rng=new System.Random(63607);
+        y.Interior(3);
         AbandonedRooms(y);
         LastShift(y);
+        y.Interior(0);
         RecoveryHardware(y);
     }
 
@@ -128,28 +106,8 @@ public static partial class Site {
     }
 
     static void LastShift(Yard y){
-        // Hanging canvas work coat next to the abandoned tack. Fold lines follow the weight of the sleeves.
-        var collar=P(-5.071f,2.387f,25.941f);
-        for(int s=-1;s<2;s+=2){
-            var shoulder=collar+P(.207f*s,-.202f,.013f);
-            var elbow=shoulder+P(.132f*s,-.327f,-.058f);
-            var cuff=elbow+P(s==1?-.03f:.101f,-.357f,-.158f);
-            y.Tube(shoulder,elbow,.103f,.089f,"89603a",2,7);
-            y.Tube(elbow,cuff,.096f,.064f,"795237",2,7);
-            y.Tube(Vector3.Lerp(elbow,cuff,.706f),Vector3.Lerp(elbow,cuff,.86f),.081f,.075f,"b4a67d",2,7);
-            y.Rod(collar,shoulder,.062f,"725439");
-            y.Rod(collar+P(.006f*s,-.034f,-.113f),collar+P(.081f*s,-.98f,-.124f),.042f,"604431");
-            y.Box(collar+P(.139f*s,-.659f,-.172f),P(.136f,.149f,.029f),"644931",2);
-            y.Box(collar+P(.139f*s,-.571f,-.182f),P(.148f,.051f,.028f),"a57943",2);
-        }
-        for(int j=0;j<9;j++){
-            float u=(j-4)*.056f;
-            float z=(j%2==1?-.12f:-.147f)+Mathf.Abs(u)*.112f;
-            float h=.886f+.06f*Mathf.Sin(j*1.38f);
-            var a=collar+P(u,-.087f-Mathf.Abs(u)*.42f,z);
-            y.Plane(a-Y*h*.5f,-X*.07f,Y*h,j%3==0?"8a603a":"a77844",2,.843f);
-            y.Plane(a+P(0,-.279f+Mathf.Abs(u)*.42f,-.015f),-X*.069f,Y*.074f,"b3aa82",2);
-        }
+        y.Interior(3,3);
+        TackRoom(y);
         // A pair of leaning pallets, a hay fork and a wall rail to break up the empty side wall.
         for(int k=0;k<2;k++){
             Vector3 at=P(-7.926f+k*.121f,.027f,20.011f+k*1.065f);
@@ -166,35 +124,7 @@ public static partial class Site {
         y.Rod(neck,neck+P(-.443f,1.594f,.336f),.042f,"c19a68",13);
         y.Rod(neck-Z*.18f,neck+Z*.18f,.039f,"685e4c");
         for(int i=-2;i<=2;i++)y.Rod(neck+Z*i*.078f,foot+Z*i*.09f,.022f,"655849",10);
-        // Weathered distribution panel on the pump-house wall and drain runs behind the tanks.
-        var panel=P(-23.173f,1.847f,1.091f);
-        y.Box(panel,P(.214f,1.282f,1.054f),"6d7567",10);
-        y.Box(panel+X*.124f,P(.045f,1.154f,.919f),"555e56",10);
-        for(int i=-1;i<=1;i++){
-            var p=panel+P(.163f,.297f,i*.224f);
-            y.Tube(p,p+X*.039f,.084f,.082f,"b9bca2",10,9);
-            y.Rod(p+X*.043f,p+P(.043f,.043f,i*.031f),.018f,"4e342a");
-            y.Tube(panel+P(.026f,.591f,i*.169f),panel+P(.026f,1.47f,i*.169f),.041f,.041f,Iron,10,7);
-            y.Rod(panel+P(.172f,-.201f,i*.211f),panel+P(.192f,-.329f,i*.211f),.079f,"392c24");
-        }
-        for(int j=0;j<2;j++){
-            var a=P(-23.102f,.688f+.248f*j,-1.324f);
-            y.Tube(a,a+Z*4.996f,.071f,.071f,j==0?"91563a":"677061",10,7);
-            for(int i=0;i<4;i++)y.Tube(a+Z*(.399f+i*1.224f),a+Z*(.467f+i*1.224f),.101f,.102f,Iron,10,7);
-        }
-        // A feed-store dust cloth left hanging above a bank of torn enclosure doors.
-        for(int j=0;j<10;j++){
-            float t=(j-4.5f)*.132f;
-            var top=P(21.42f+(j%2==0?.015f:-.027f),2.389f,-2.049f+t);
-            float fall=.87f+.13f*Mathf.Sin(j*1.266f)+t*.548f;
-            var fold=P(.035f*Mathf.Sin(j*1.55f),fall,.058f);
-            string c=j%2==0?"8b7858":"a4906c";
-            y.Plane(top+X*.385f,X*.834f,-Z*.139f,c,2,.63f);
-            y.Plane(top-fold*.5f,Z*.143f,fold,c,2,.771f);
-            y.Plane(top-fold*.912f-X*.012f,Z*.141f,Y*.029f,"684739",2);
-        }
     }
-
     static void ServiceDrop(Yard y){
         // The rusted transformer and the lower, slack service cable break the repeated pole rhythm.
         Vector3 origin=P(-8.63f,0,-12.4f);
@@ -239,7 +169,18 @@ public static partial class Site {
                 y.Blade(o-r,o+r,tip,bark[k],true,Y);
                 y.Blade(o-h,o+h,tip,bark[(k+2)%6],true,X);
             }
-            if(depth<=0)return;
+            if(depth<=0){
+                // Add the thread-fine spray beyond the modelled last fork. The
+                // twig plane follows its bearing, with wind fixed at the stem.
+                Vector3 v=(bent+P(-.26f,.14f,.03f)).normalized*(.63f+velocity.magnitude*.91f);
+                Vector3 side=Vector3.Cross(v,k%3==2?X:Z);
+                if(side.sqrMagnitude>.03f){
+                    side=Quaternion.AngleAxis(seed*37f%65-32f,v)*side.normalized;
+                    var at=Vector3.Lerp(turn,tip,.11f);
+                    y.Brush(Leaf.Twig,at+v*.49f,side*v.magnitude*(.63f+.062f*k),v,"6c635a",.93f,0,Y,.51f);
+                }
+                return;
+            }
             var dir=Quaternion.Euler(y.R(-39,28),y.R(-44,41),y.R(-36,44))*bent;
             float length=velocity.magnitude;
             Spray(tip,(dir+P(-.13f,.175f,.035f)).normalized*length*y.R(.61f,.85f),depth-1,size*.58f);
@@ -248,20 +189,11 @@ public static partial class Site {
                 length*y.R(.51f,.89f),depth-1,size*.461f);
         }
         void Limb(float a,float b,int forks,params Vector3[] pts){
+            y.Bole(origin,pts,a,b,seed,bark[seed%6]);
             for(int i=1;i<pts.Length;i++){
                 float r0=Mathf.Lerp(a,b,(i-1f)/(pts.Length-1));
-                float r1=Mathf.Lerp(a,b,i/(pts.Length-1f));
                 Vector3 start=origin+pts[i-1],end=origin+pts[i],v=(end-start).normalized;
-                int n=r0>.28f?10:r0>.108f?8:6;
-                string barkTone=bark[seed++%6];
-                Vector3 before=i>1 ? origin+pts[i-2] : start-(end-start);
-                Vector3 after=i+1<pts.Length ? origin+pts[i+1] : end+(end-start);
-                Vector3 middle=(start+end)*.5f+((start-before)-(after-end))*.0625f;
-                float rm=(r0+r1)*.5f;
-                if(a>.1f){
-                    y.Tube(start-v*r0*.4f,middle+v*rm*.158f,r0,rm,barkTone,9,n,false,.88f,.54f);
-                    y.Tube(middle-v*rm*.158f,end+v*r1*.376f,rm,r1,barkTone,9,n,false,.88f,.54f);
-                }else y.Tube(start-v*r0*.4f,end+v*r1*.374f,r0,r1,barkTone,9,n,false,.88f,.54f);
+                seed++;
                 if(i>=2&&forks>0){
                     float s=(i+seed)%2==0?1:-1;
                     var lateral=P(v.y*s,-v.x*s,y.R(-.53f,.49f));
@@ -273,7 +205,10 @@ public static partial class Site {
         }
         for(int i=0;i<9;i++){
             var dir=Quaternion.Euler(0,i*41+y.R(-9,9),0)*X;
-            Limb(.279f,.018f,0,P(0,.47f,0),dir*y.R(.44f,.88f)+Y*.186f,dir*y.R(.93f,1.71f)+Y*.039f);
+            var side=Vector3.Cross(dir,Y);
+            float reach=y.R(.99f,1.811f);
+            Limb(.278f,.047f,0,P(0,.61f,0),dir*y.R(.44f,.682f)+Y*.231f,
+                dir*reach*.742f+side*(.118f*Mathf.Sin(i*1.817f))+Y*.043f,dir*reach-Y*.129f);
         }
         Limb(.657f,.242f,0,P(.05f,-.14f,0),P(-.176f,1.284f,-.08f),P(.166f,2.34f,.078f),
             P(.14f,3.25f,.18f),P(-.617f,4.19f,.043f),P(-1.024f,5.63f,.24f),P(-1.82f,6.36f,.27f));
@@ -298,51 +233,40 @@ public static partial class Site {
             var a=origin+P(-.926f,3.249f,-.66f)+d*.097f;
             y.Blade(a,a+Z*.06f,a+P(y.R(-.213f,-.03f),y.R(.06f,.339f),-.066f),"96805c");
         }
-        for(int i=0;i<13;i++){
-            var n=Quaternion.Euler(0,i*28.13f,0)*X;
-            var side=Vector3.Cross(n,Y);
-            var a=origin+n*.54f+P(-.12f,1.22f,0);
-            y.Blade(a-side*.089f,a+side*.064f,origin+n*.729f+Y*.04f,bark[i%6],true,n);
+        y.ShadePatch(origin,2.71f,2.113f,.585f,61);
+        y.ShadePatch(origin,1.327f,1.053f,.798f,-18);
+        // Old creeper and broken stems follow one side of the lower trunk.
+        for(int i=0;i<5;i++){
+            var d=Quaternion.Euler(0,13+i*15.4f,0)*X;
+            var u=Vector3.Cross(d,Y);
+            var basePoint=origin+d*.517f-X*.128f+Y*.376f;
+            Vector3 v=Y*(.911f+.278f*Mathf.Sin(i*3.46f))+u*.086f;
+            y.Brush(Leaf.Vine,basePoint+v*.5f,u*.699f,v,"93875f",.057f,.081f,d,.474f);
+        }
+        // A warped branch collar and a few torn pieces of wood near the split.
+        var split=origin+P(-.537f,2.757f,-.557f);
+        y.Hoop(split,X*.244f-Z*.118f,Y*.169f-X*.054f,.025f,"49402f",12,5,9,19,216);
+        for(int i=0;i<12;i++){
+            float a=i*2.388f;
+            var dir=P(Mathf.Sin(a),0,Mathf.Cos(a));
+            var p=origin+dir*(1.14f+.071f*(i%3));
+            var q=Quaternion.AngleAxis(30+i*131f,Y);
+            if(i%3==0)y.Brush(Leaf.Chaff,p,q*X*.617f,q*Z*.489f,"6c5c49",0,0,Y,drape:true);
         }
     }
-
     static void RedTractor(Yard y,Vector3 center){
         // A small early open-cab row-crop tractor, left with its steering kicked over.
         var rot=Quaternion.Euler(0,13,0);
         Vector3 V(float x,float h,float z)=>center+rot*P(x,h,z);
-        const string red="aa4432",rust="873829",chip="c36443",dark="3e362d",iron="645e52",rubber="292824",milk="d1bb8c";
+        const string red="aa4432",rust="873829",chip="c36443",dark="3e362d",iron="645e52",milk="d1bb8c";
         void Block(float x,float h,float z,float l,float t,float w,string c,int tex=10,float angle=0){
             y.BoxQ(V(x,h,z),P(l,t,w),rot*Quaternion.Euler(0,0,angle),c,tex,false,.68f,.65f,step:4);
         }
         void Pipe(Vector3 a,Vector3 b,float width,string col,int n=7){
             y.Tube(a,b,width,width,col,10,n);
         }
-        void Wheel(Vector3 hub,float r,float w,int s,bool big,bool bent){
-            var turn=bent?rot*Quaternion.Euler(-16,27,4):rot;
-            var lateral=turn*(Z*s);var axle=hub+lateral*(w*.5f);
-            int sides=big?19:14;
-            var lip=hub+lateral*(w*.396f);
-            y.Tube(hub-lateral*w*.404f,lip,r*.947f,r*.947f,rubber,-1,sides,false,.94f);
-            y.Tube(lip,axle,r*.948f,r*.816f,"34332e",-1,sides,false,.95f);
-            y.Tube(axle,axle+lateral*.026f,r*.578f,r*.533f,"8d7451",10,sides);
-            y.Tube(axle+lateral*.027f,axle+lateral*.045f,r*.503f,r*.417f,"c6ae80",10,sides);
-            y.Tube(axle+lateral*.046f,axle+lateral*.084f,r*.23f,r*.167f,rust,10,10);
-            y.Tube(axle+lateral*.084f,axle+lateral*.128f,r*.147f,r*.138f,iron,10,8);
-            for(int j=0;j<6;j++){
-                var v=turn*Quaternion.Euler(0,0,j*60)*Y*r*.314f;
-                Pipe(axle+lateral*.044f+v,axle+lateral*.069f+v,big?.026f:.018f,dark,5);
-            }
-            for(int k=0;k<sides;k++){
-                var spin=turn*Quaternion.Euler(0,0,k*360f/sides);
-                if(big){
-                    for(int a=-1;a<=1;a+=2){
-                        var p=hub+spin*(Y*r*.963f+Z*a*w*.21f+X*a*.035f);
-                        y.BoxQ(p,P(.077f,.076f,w*.598f),spin*Quaternion.Euler(0,a*39,0),
-                            (k+a)%5==0?"504637":"34322b",-1,rough:.94f);
-                    }
-                }else y.BoxQ(hub+spin*Y*(r*.967f),P(.044f,.041f,w*.834f),spin*Quaternion.Euler(0,7,0),"39342e",11);
-            }
-        }
+        y.ShadePatch(center,2.259f,1.219f,.773f,13);
+        y.ShadePatch(center+rot*P(.622f,0,-.149f),.683f,.684f,.809f,43);
         Block(-.042f,.628f,0,2.862f,.254f,.586f,dark);
         Pipe(V(-.881f,.724f,-.737f),V(-.881f,.724f,.737f),.15f,"474136",9);
         Pipe(V(1.137f,.45f,-.732f),V(1.137f,.45f,.77f),.085f,"5e5343");
@@ -351,8 +275,8 @@ public static partial class Site {
         Block(.671f,1.257f,0,1.633f,.35f,.701f,"be5037");
         Block(.622f,1.474f,0,1.54f,.113f,.596f,"cb5d40");
         for(int s=-1;s<=1;s+=2){
-            Wheel(V(-.874f,.733f,s*.707f),.77f,.379f,s,true,false);
-            Wheel(V(1.147f,s<0?.401f:.445f,s*.618f),.449f,.235f,s,false,s<0);
+            WheelAssembly(y,V(-.874f,.733f,s*.707f),rot,.77f,.379f,s,Axle.Drive);
+            WheelAssembly(y,V(1.147f,.421f,s*.618f),s<0?rot*Quaternion.Euler(-12,14,2):rot,.449f,.235f,s,Axle.Steer);
             // Shoulder bevel, faded factory stripe, punched vents and surviving fender arcs.
             y.BoxQ(V(.64f,1.444f,s*.319f),P(1.554f,.117f,.114f),rot*Quaternion.Euler(42,0,0),chip,10);
             Block(.715f,1.353f,s*.354f,1.487f,.056f,.015f,milk);
@@ -377,8 +301,9 @@ public static partial class Site {
                 Pipe(b,b+rot*X*.121f,.041f,"746552");
             }
             for(int j=0;j<18;j++){
-                var a=V(y.R(-.042f,1.341f),y.R(1.108f,1.424f),s*.365f);
-                y.Blade(a,a+rot*X*y.R(.023f,.124f),a+Y*y.R(.006f,.029f),j%3==0?"6c3928":"995838",true,rot*(Z*s));
+                var a=V(y.R(-.042f,1.341f),y.R(1.108f,1.424f),s*.355f);
+                float w=y.R(.013f,.068f),h=y.R(.002f,.009f);
+                y.Facet(a,a+rot*X*w,a+rot*X*w*.814f+Y*h,a+rot*X*w*.38f+Y*h*.673f,j%3==0?"693a2a":"8c4530",3,.792f,.792f,true,rot*(Z*s));
             }
         }
         Block(1.451f,1.01f,0,.14f,.801f,.682f,rust);
@@ -391,8 +316,13 @@ public static partial class Site {
         Block(-1.461f,.454f,0,.38f,.087f,.264f,iron);
         // Slumped vinyl seat, instrument pod, gear stick and thin steering wheel.
         Block(-.917f,1.172f,0,.235f,.557f,.188f,iron);
-        Block(-.902f,1.375f,0,.475f,.116f,.478f,"413a31",11,-7);
-        Block(-1.145f,1.538f,0,.094f,.398f,.479f,"514234",11,11);
+        var pad=V(-.902f,1.328f,0);
+        y.Loft(pad,rot*Quaternion.Euler(0,0,-7),new[]{new Vector4(0,.21f,.219f,0),new Vector4(.013f,.236f,.235f,0),
+            new Vector4(.089f,.244f,.247f,0),new Vector4(.117f,.208f,.206f,0),new Vector4(.104f,.012f,.012f,0)},
+            "4a4235",3,14,.626f,.003f,.829f);
+        y.Loft(V(-1.102f,1.397f,0),rot*Quaternion.Euler(0,0,10),new[]{new Vector4(0,.026f,.172f,0),
+            new Vector4(.038f,.052f,.232f,0),new Vector4(.246f,.058f,.251f,0),new Vector4(.297f,.041f,.204f,0),
+            new Vector4(.307f,.012f,.035f,0)},"5f4d3b",3,14,.721f,.003f);
         Block(-.173f,1.268f,0,.212f,.416f,.536f,rust,10,9);
         var hand=V(-.408f,1.62f,0);
         Pipe(V(-.136f,1.262f,0),hand,.034f,iron);
@@ -408,13 +338,13 @@ public static partial class Site {
         Pipe(V(.42f,2.435f,-.184f),V(.336f,2.526f,-.184f),.055f,"372e27",8);
         Pipe(V(.998f,1.48f,.157f),V(.998f,1.757f,.157f),.047f,iron);
         y.Tube(V(.998f,1.746f,.157f),V(.998f,1.808f,.157f),.128f,.085f,iron,10,9);
-        // A ground stain follows the old chassis rather than the eye line.
-        for(int i=0;i<11;i++){
-            Vector3 a=V(y.R(-1.26f,1.24f),-.033f,y.R(-.63f,.63f));
-            y.Blade(a-rot*X*y.R(.15f,.57f),a+rot*X*.434f,a+rot*Z*y.R(.18f,.49f),"413b31",true,Y);
+        // The oil and crushed soil follow the grade of the verge.
+        y.Brush(Leaf.Leak,V(.428f,0,-.28f),rot*X*1.079f,rot*Z*.768f,"776754",0,0,Y,drape:true);
+        for(int j=0;j<5;j++){
+            var p=V(-1.294f-.453f*j,0,-.723f+.085f*j);
+            y.ShadePatch(p,.511f,.273f,.464f,18);
         }
     }
-
     static void WeatheredBarn(Yard y){
         const string trim="bfab8d",soot="302b24",dull="695342",faded="8a5944";
         // A worn threshold, track and double hangers keep the door panels on the facade.
@@ -475,7 +405,7 @@ public static partial class Site {
         var end=tip+P(-.054f,-2.004f,.064f);
         y.Rod(end,end+P(.061f,-.107f,0),.033f,Iron);
         y.Rod(end+P(.061f,-.107f,0),end+P(.128f,-.026f,0),.033f,Iron);
-        FarmPlate(y,P(3.35f,5.267f,13.677f),0,1.952f,.504f,"BARN","bfad93","784b39");
+        EnamelNotice(y,Print.Barn,P(3.35f,5.267f,13.677f),0,1.994f,.507f,"704738",1.661f,.317f);
         // Ridge vent with a pitched cap and a thin, off-axis weathervane.
         var c=P(0,9.537f,17.164f);
         y.Box(c+Y*.743f,P(1.722f,1.578f,1.939f),"817667",2,turn:1,step:3);
@@ -509,15 +439,6 @@ public static partial class Site {
         for(int k=-1;k<=1;k+=2){
             y.Box(F(k*4.28f,.175f,.126f),P(.112f,.37f,5.54f),pump?"7c7669":"6a6155",1,step:3.4f);
             y.Box(F(k*4.25f,3.09f,.14f),P(.119f,.083f,5.72f),"726753",10,step:3);
-            var sill=F(k*4.62f,1.185f,.217f);
-            if(k>0 && pump || k<0 && !pump){
-                y.Rod(sill+P(-s*.133f,.338f,-1.266f),sill+P(-s*.133f,1.519f,1.321f),.085f,Wood,2,depth:.242f);
-                y.Rod(sill+P(-s*.13f,1.194f,-1.364f),sill+P(-s*.134f,.858f,1.287f),.082f,"927459",2,depth:.181f);
-            }else{
-                var a=F(k*4.62f-.866f,1.788f,.201f);
-                y.Blade(a-Z*.25f-Y*.266f,a+Z*.259f-Y*.241f,a+P(0,.17f,.019f),"101715",true,-X*s);
-                y.Blade(a+Y*.261f-Z*.231f,a+Y*.268f+Z*.209f,a-Y*.247f+Z*.096f,"1d1f1b",true,-X*s);
-            }
             for(int j=0;j<10;j++){
                 var a=F(k*y.R(1.7f,6.97f),3.036f,.147f);
                 float length=y.R(.064f,.369f);
@@ -574,193 +495,11 @@ public static partial class Site {
         }
     }
 
-    static readonly string[] ditchColors={"8c784e","777146","5c5c39","7e7951","827149","a28c62","706845"};
-    static void FarmWeeds(Yard y){
-        // Concentrate stems in drifts around sheltered edges and leave the muddy routes open.
-        void Clump(Vector3 p,float h,int n){
-            Vector3 wind=P(-.289f,0,.116f);
-            for(int j=0;j<n;j++){
-                float a=y.R(-3.15f,3.15f);
-                Vector3 dir=P(Mathf.Sin(a),0,Mathf.Cos(a)),r=Vector3.Cross(dir,Y);
-                var b=p+dir*y.R(.01f,.317f);
-                float size=h*y.R(.54f,1.26f);
-                var knee=b+(Y*.61f+dir*.207f+wind*.27f)*size;
-                var tip=knee+(Y*y.R(.13f,.619f)+dir*.224f+wind*.434f)*size;
-                var col=ditchColors[(j+Mathf.RoundToInt(size*11))%ditchColors.Length];
-                float w=y.R(.008f,.021f);
-                y.Blade(b-r*w,b+r*w,knee+r*w*.53f,col,true,Y);
-                y.Blade(b-r*w,knee+r*w*.53f,knee-r*w*.548f,col,true,Y);
-                y.Blade(knee-r*w*.548f,knee+r*w*.53f,tip,col,true,Y);
-                if(j%6==0){
-                    var top=tip+(tip-knee).normalized*size*.187f;
-                    y.Blade(tip-r*.022f,tip+r*.021f,top,"b39761",true,Y);
-                    y.Blade(tip-r*.013f,tip+r*.012f,tip+(dir*.112f+Y*.101f)*size,"a99160",true,Y);
-                }
-            }
-        }
-        for(int j=0;j<(Quest2?48:73);j++){
-            int s=(j&1)==0?1:-1;
-            float z=y.R(-19.8f,12.8f);
-            if(Mathf.Abs(z+1.91f)<1.96f || z>2.21f && z<10.9f) continue;
-            Clump(P(s*y.R(2.63f,4.91f),-.047f,z),y.R(.127f,.428f),6);
-        }
-        for(int j=0;j<44;j++){
-            var t=j<23?P(-7.74f,0,-9.51f):P(7.13f,0,-5.143f);
-            float a=j*2.3974f;
-            var dir=P(Mathf.Sin(a)*(j<23?1.69f:1.011f),0,Mathf.Cos(a)*.826f);
-            Clump(t+dir*y.R(.971f,1.51f)-Y*.046f,y.R(.203f,.723f),7);
-        }
-        for(int j=0;j<(Quest2?41:57);j++){
-            int s=(j&1)==0?1:-1;
-            var p=j<21?P(s*y.R(2.77f,8.471f),-.046f,y.R(12.48f,13.32f)):
-                P(s*y.R(11.91f,12.47f),-.046f,-1.91f+(j%3==0?1:-1)*y.R(2.12f,6.69f));
-            Clump(p,y.R(.328f,.896f),6);
-        }
-        // Ragged corn stubble outside the chicken sheds. Leaf knees turn back toward the wind.
-        for(int j=0;j<57;j++){
-            var c=P(y.R(13.24f,23.51f),-.046f,y.R(-19.61f,-9.41f));
-            var h=y.R(.549f,1.45f);
-            var tip=c+P(-.22f,h,.17f);
-            y.Blade(c-X*.031f,c+X*.032f,tip,"a88e5e",true,Y);
-            for(int i=0;i<3;i++){
-                Vector3 b=Vector3.Lerp(c,tip,.24f+i*.209f);
-                Vector3 d=Quaternion.Euler(0,i*141+j*35,0)*Z,r=Vector3.Cross(Y,d);
-                var m=b+d*.263f+Y*h*.197f;
-                y.Blade(b,m-r*.053f,m+r*.053f,"7f744a",true,Y);
-                y.Blade(m-r*.053f,m+r*.053f,m+d*.323f-Y*y.R(.12f,.476f),"8d7950",true,Y);
-            }
-        }
-    }
-
     static void AbandonedRooms(Yard y){
-        const string steel="686a60",dark="393832",paper="cfc49d",rust="854433",handle="947653";
-        void File(Vector3 a,float angle,bool marked){
-            var q=Quaternion.Euler(0,angle,0);
-            var u=q*X;var v=q*(-Z);
-            y.Plane(a,u*.227f,v*.304f,paper);
-            y.Plane(a+v*.109f+Y*.002f,u*.171f,v*.014f,marked?rust:"6c7063");
-            for(int j=0;j<4;j++)y.Plane(a+v*(.058f-.029f*j)-u*.014f+Y*.002f,u*(j==3?.092f:.145f),v*.004f,"777363");
-            y.Blade(a+u*.114f+v*.153f,a+u*.074f+v*.154f,a+u*.112f+v*.096f+Y*.023f,"a08c6b",true,Y);
-        }
-        void TinCan(Vector3 p,float r,float h,string c){
-            y.Tube(p,p+Y*h,r,r,c,10,9);
-            y.Tube(p+Y*h,p+Y*(h+.014f),r*1.017f,r,steel,10,9);
-            y.Tube(p+Y*(h+.014f),p+Y*(h+.018f),r*.822f,r*.809f,dark,-1,8);
-        }
-        void Boots(Vector3 p,float degrees){
-            for(int i=-1;i<2;i+=2) {
-                var q=Quaternion.Euler(0,degrees+i*11,0);
-                var b=p+q*X*(.113f*i);
-                y.BoxQ(b+Y*.036f+q*Z*.054f,P(.131f,.064f,.309f),q,"322f27",11);
-                y.BoxQ(b+Y*.095f+q*Z*.061f,P(.123f,.064f,.287f),q,"66543e",11);
-                var shaft=b-q*Z*.019f;
-                y.Tube(shaft+Y*.097f,shaft+Y*.338f,.079f,.103f,"6f6342",11,8);
-                y.Tube(shaft+Y*.338f,shaft+Y*.342f,.082f,.083f,"302c23",11,8);
-                y.Tube(shaft+Y*.281f,shaft+Y*.305f,.102f,.103f,"ae935d",10,8);
-            }
-        }
-        // Barn back wall. A visible closed exit, split planking and long disused tack rail.
-        Vector3 wall=P(0,0,26.312f);
-        y.Box(wall+Y*1.517f,P(3.326f,3.021f,.099f),"6d5141",2,false,.58f,turn:1,step:3.5f);
-        for(int i=-1;i<=1;i+=2){
-            var a=wall+X*(1.619f*i);
-            y.Rod(a,a+Y*3.26f,.187f,handle,13);
-            y.Rod(a-Y*.021f-Z*.133f,wall+P(i*.12f,2.947f,-.133f),.132f,"a28861",13);
-            y.Box(wall+P(i*.052f,1.455f,-.112f),P(.081f,2.956f,.09f),"44382b",13,step:3.5f);
-            y.Box(wall+P(i*.307f,1.49f,-.182f),P(.51f,.09f,.064f),steel,10);
-        }
-        y.Box(wall+P(0,3.14f,-.06f),P(3.718f,.24f,.201f),Wood,13,step:4);
-        y.Box(P(-4.457f,2.434f,26.208f),P(4.851f,.222f,.153f),"826748",13,step:4);
-        for(int i=0;i<7;i++){
-            var a=P(-6.365f+i*.636f,2.434f,26.13f);
-            y.Rod(a,a+P(.013f,.091f,-.247f),.046f,steel);
-            if(i==2||i==6)continue;
-            var end=a+P(.171f,-1.023f-i*.092f,-.212f);
-            y.Wire(a-Z*.136f,end,.227f,.035f,i==0?rust:"513d2d",5);
-            y.Wire(end,a+P(.199f,0,-.183f),.169f,.032f,"54412f",5);
-        }
-        for(int s=-1;s<2;s+=2){
-            var k=P(s*4.936f,.154f,26.291f);
-            y.Box(k,P(6.207f,.282f,.112f),"6d4e36",2,step:3.3f);
-            y.Box(k+Y*.159f,P(6.213f,.055f,.126f),"8a6d4a",13,step:3.3f);
-            for(int j=0;j<5;j++){
-                var a=k+X*(j*1.304f-2.57f)-Z*.067f;
-                y.Plane(a,-X*.053f,Y*.196f,"423a2c",10);
-            }
-        }
-        // An old sloping ladder fixed against the inside of the loft.
-        var ladder=P(5.236f,.053f,17.467f);
-        for(int s=-1;s<=1;s+=2)y.Rod(ladder+X*s*.294f,ladder+P(s*.294f,3.782f,.437f),.078f,Wood,13);
-        for(int i=0;i<11;i++){
-            var a=ladder+P(0,.218f+.328f*i,.021f+i*.038f);
-            y.Rod(a-X*.315f,a+X*.317f,.057f,"96704d",13);
-        }
-        // Several distinct heaps of spilled straw leave the movement lanes clear.
-        for(int i=0;i<353;i++){
-            var v=P(i<148?-5.68f:5.236f,.017f,i<148?17.83f:19.28f);
-            var a=v+P(y.R(-1.854f,1.624f),0,y.R(-1.334f,2.026f));
-            var dir=Quaternion.Euler(0,y.R(-167,175),0)*X;
-            y.Blade(a,a+Vector3.Cross(dir,Y)*.016f,a+dir*y.R(.053f,.311f)+Y*y.R(0,.032f),strawColor[i%7],true,Y);
-        }
-        // A break in the shift. A tipped metal pail, its loose handle and a trail of spilled grain.
-        var m=P(-6.267f,.241f,22.539f);
-        var roll=P(.724f,.067f,.686f).normalized;
-        y.Tube(m-roll*.167f,m+roll*.217f,.176f,.232f,"8d8b74",10,12);
-        y.Tube(m+roll*.211f,m+roll*.231f,.245f,.239f,"afa282",10,12);
-        y.Tube(m+roll*.231f,m+roll*.234f,.211f,.207f,"26261e",10,12);
-        y.Wire(m+P(.195f,.042f,-.154f),m+P(-.113f,.097f,.188f),.266f,.012f,steel,7);
-        for(int i=0;i<101;i++){
-            float l=y.R(.17f,1.116f);
-            var a=Flat(m)+Y*.021f+P(l,y.R(-.004f,.008f),y.R(-.357f,.314f)*l+.27f);
-            y.Blade(a,a+X*.024f,a+Z*.017f+Y*.008f,strawColor[i%7],true,Y);
-        }
-        // Pump-house shelves, clockwork gauges and a hastily unhooked red hose.
-        Vector3 top=P(-21.94f,1.002f,4.63f);
-        for(int i=0;i<2;i++){
-            var r=top+P(0,.591f+i*.58f,.216f);
-            y.Box(r,P(2.664f,.087f,.436f),handle,13,step:3);
-            for(int s=-1;s<=1;s+=2)y.Rod(r+X*s*1.111f-Z*.176f,r+P(s*1.111f,-.31f,.191f),.053f,steel);
-            for(int j=0;j<5-i;j++)TinCan(r+P(-1.031f+j*.382f,.044f,y.R(-.04f,.031f)),y.R(.075f,.13f),y.R(.188f,.341f),j==1?rust:"a2946e");
-        }
-        File(top+P(.649f,.004f,-.127f),21,true);
-        TinCan(top+P(-.719f,0,-.113f),.09f,.172f,"c2b692");
-        Boots(P(-21.537f,.013f,4.026f),156);
-        for(int i=0;i<3;i++){
-            Vector3 d=P(-20.993f,2.172f,-6.62f+i*2.344f);
-            y.Tube(d-X*.096f,d+X*.019f,.164f,.164f,dark,10,11);
-            y.Tube(d+X*.019f,d+X*.034f,.138f,.14f,"b9b298",10,11);
-            y.Rod(d+X*.043f,d+P(.043f,.082f,i*.067f-.069f),.016f,rust);
-        }
-        var reel=P(-18.68f,1.58f,4.891f);
-        y.Box(reel+Z*.086f,P(.29f,.58f,.213f),steel,10);
-        y.Tube(reel-Z*.277f,reel+Z*.069f,.234f,.237f,"513b30",10,13);
-        for(int i=0;i<5;i++)y.Tube(reel-Z*(.284f-i*.067f),reel-Z*(.225f-i*.067f),.384f,.381f,i%2==0?"934533":"703727",10,13);
-        y.Wire(reel-X*.364f-Z*.264f,reel+P(-1.182f,-1.432f,-.653f),.26f,.049f,"7e392b",7);
-        // Cage room. Feeding cards knocked loose, abandoned ledger and a broken tray.
-        Vector3 desk=P(18.855f,.921f,-8.283f);
-        File(desk+P(-.218f,0,0),-27,false);File(desk+P(-.091f,.004f,.026f),6,true);
-        for(int i=0;i<4;i++)TinCan(desk+P(1.21f-i*.166f,0,-.171f),.065f,i==1?.347f:.189f,i==1?"8f452b":"9b987f");
-        y.Box(desk+P(-1.073f,.187f,.056f),P(.566f,.382f,.415f),"9a8058",2);
-        y.Box(desk+P(-1.073f,.388f,.056f),P(.533f,.045f,.402f),dark,11);
-        for(int j=0;j<9;j++){
-            var a=P(y.R(16.551f,20.241f),.021f+j*.0007f,y.R(-7.635f,-5.896f));
-            File(a,y.R(-165,175),j==3);
-        }
-        var gate=P(15.236f,1.303f,-5.716f);
-        for(int i=0;i<8;i++){
-            Vector3 a=gate+P(-i*.045f,.063f-i*.006f,i*.116f);
-            y.Rod(a,a+Y*.569f,.016f,"938976");
-            if(i==0||i==7)y.Rod(a,gate+P(-.315f,.021f,.812f),.035f,steel);
-        }
-        y.Rod(gate+Y*.632f,gate+P(-.315f,.59f,.812f),.034f,steel);
-        for(int i=0;i<76;i++){
-            float f=y.R(0,1);
-            var stem=P(15.191f+f*2.573f,.023f,-5.346f+y.R(-.96f,.871f)+f*.438f);
-            var dir=Quaternion.Euler(0,y.R(0,360),0)*Z;
-            var tip=stem+dir*y.R(.056f,.188f)+Y*y.R(.001f,.034f);
-            var mid=(tip+stem)*.5f+Vector3.Cross(dir,Y)*.018f;
-            y.Blade(stem,mid,tip,i%3==1?"e4d7bd":"b4ac99",true,Y);
-        }
+        y.Interior(3,4);
+        StormDoors(y);
+        y.Interior(3,2);
+        FeedAndTackle(y);
     }
 }
 }

@@ -4,10 +4,11 @@ using static HollowAcre.Art;
 using static HollowAcre.Letter;
 
 namespace HollowAcre {
-public class Officer {
+public partial class Officer {
     readonly Suit actor;
     public readonly Transform root;
-    readonly Transform transmitter;
+    readonly Transform transmitter,pageContact;
+    readonly Renderer contactSkin;
     readonly Soundscape sound;
     readonly float[] wave=new float[128];
     readonly Vector3 stand;
@@ -23,6 +24,18 @@ public class Officer {
         Solid(t,"Officer tape",new Vector3(.054f,.375f,.199f),new Vector3(.128f,.049f,.012f),"d7934a",.64f);
         Label(t,"MERCER",new Vector3(.053f,.38f,.208f),.018f,"251c16",true,yaw:180);
         for(int s=-1;s<=1;s+=2)Solid(t,"Signal tab",new Vector3(s*.137f,.381f,.183f),new Vector3(.047f,.037f,.023f),"c98341");
+        // Two low-detail magazines and the radio that lights up during the dispatch.
+        var shell=MeshFile.Read("Arms/WorldCarbine")["Magazine"].mesh;
+        for(int j=0;j<3;j+=2){
+            var box=Node("Reserve",actor.slots[j],new Vector3(0,-.016f,0));
+            box.localRotation=Quaternion.Euler(188,90,0);Draw(box,shell,Art.iron);
+        }
+        var radio=actor.slots[1];
+        Solid(radio,"Handheld",new Vector3(0,.003f,0),new Vector3(.062f,.103f,.036f),"232929",.53f);
+        Solid(radio,"Channel",new Vector3(0,.036f,.019f),new Vector3(.036f,.013f,.002f),"649682",.3f);
+        Solid(radio,"Aerial",new Vector3(-.022f,.108f,0),new Vector3(.006f,.063f,.006f),"262e25",.43f,PrimitiveType.Cylinder);
+        Solid(radio,"Selector",new Vector3(.014f,.062f,0),new Vector3(.013f,.01f,.012f),"be763c",.43f,PrimitiveType.Cylinder);
+        pageContact=SoftShadow(actor.root,.191f,.23f);contactSkin=pageContact.GetComponent<Renderer>();
         Paint(actor.head.GetComponent<Renderer>(),new Color(1.16f,.974f,.749f));
     }
     public void Tick(Vector3 eye,float dt,float clock,bool speech){
@@ -33,23 +46,20 @@ public class Officer {
             for(int i=0;i<wave.Length;i++)amp=Mathf.Max(amp,Mathf.Abs(wave[i]));
         }
         level=Mathf.Lerp(level,Mathf.Clamp01(amp*4.5f),Damp(18,dt));
-        var d=eye-stand;float yaw=180+Mathf.Clamp(Mathf.DeltaAngle(180,Mathf.Atan2(d.x,d.z)*Mathf.Rad2Deg),-52,52);
-        if(speech&&t>17.1f&&t<21.92f)yaw+=24.61f;
-        if(heading==0)heading=yaw;
-        heading=Mathf.LerpAngle(heading,yaw,Damp(4,dt));
-        float a=speech?.605f+.395f*Mathf.Sin(t*2.19f):0;
-        float point=speech?Mathf.Max(0,1-Mathf.Abs(19.27f-t)*.46f):0;
-        float warning=speech?Mathf.Max(0,1-Mathf.Abs(37.5f-t)*.61f):0;
-        Vector3 h=stand+Vector3.up*(1.723f+.005f*Mathf.Sin(t*2))+.029f*Vector3.right*Mathf.Sin(t*.68f)-Vector3.forward*(.044f+.016f*Mathf.Sin(t*1.04f));
-        var p=new PlayerPose{root=stand,head=h,headRot=Quaternion.Euler(6+3.9f*Mathf.Sin(t*.86f)+level*4,heading,1.4f*Mathf.Sin(t*1.4f)),yaw=168,height=1.729f,
-            left=stand+new Vector3(.288f+.143f*point,1.038f+.208f*a+.17f*warning+.003f*Mathf.Sin(t*2.63f),-.482f+.133f*point),
-            right=stand+new Vector3(-.187f+.086f*warning-.128f*point,1.19f+.079f*a+.231f*warning+.231f*point,-.217f+.097f*warning-.187f*point),
-            leftRot=Quaternion.Euler(36-33*a,197+13*point,-49),rightRot=Quaternion.Euler(28-a*43,133-27*a,68),gunRot=Quaternion.identity};
-        actor.Fit(p,dt,level);
+        var p=BriefPose(eye,t,speech,dt);
+        var h=p.head;
+        actor.Detail(GroundDistance(eye,h),true);actor.Fit(p,dt,level);
+        var print=Vector3.Lerp(actor.hands[0].position,actor.gloves[0].Tip(1),.53f);
+        float alpha=Mathf.InverseLerp(1.169f,.968f,print.y)*Mathf.InverseLerp(-75.974f,-76.141f,print.z);
+        if((alpha>.02f)!=pageContact.gameObject.activeSelf)pageContact.gameObject.SetActive(alpha>.02f);
+        if(alpha>.02f){
+            pageContact.position=new Vector3(print.x,.9781f,print.z);
+            Paint(contactSkin,new Color(.011f,.008f,.005f,alpha*.688f),true);
+        }
         transmitter.localScale=Vector3.one*(.028f+.158f*level);Face(transmitter,eye);
     }
 }
-public class Teammate {
+public partial class Teammate {
     public readonly Suit body;
     public readonly Transform root;
     readonly TextMesh title;
@@ -68,6 +78,11 @@ public class Teammate {
         Label(badge,"0"+(index+1),new Vector3(0,.066f,-.184f),.029f,Mint,true);
         root.gameObject.SetActive(false);
     }
+#if ACRE_QA
+    public void ViewLabel(Vector3 eye){
+        if(title.gameObject.activeInHierarchy)Face(title.transform,eye);
+    }
+#endif
     void Arm(int i){
         if(guns[i]!=null)return;
         var v=guns[i]=new GunView(i+1,root);
@@ -76,11 +91,11 @@ public class Teammate {
         }
         mag[i]=v.Spare(root);mag[i].gameObject.SetActive(false);
     }
-    public void Hide(){if(root.gameObject.activeSelf)root.gameObject.SetActive(false);seen=-1;}
+    public void Hide(){ClearDrops();if(root.gameObject.activeSelf)root.gameObject.SetActive(false);seen=-1;}
     public void Tick(PlayerPose p,string name,Vector3 eye,float dt,Soundscape sound,Atmosphere fx,float hp){
         if(!root.gameObject.activeSelf)root.gameObject.SetActive(true);
-        body.Fit(p,dt);
         float d=GroundDistance(p.root,eye);bool down=hp<=0;
+        body.Detail(d);body.Fit(p,dt);Replicas(eye,dt);
         if(body.footstep&&d<12)sound.Step(p.root,Plan.Building(p.root)!=0,false,.31f);
         title.transform.position=body.head.position+Vector3.up*.294f;
         title.transform.localScale=Vector3.one*Mathf.Clamp(d*.218f,.67f,1.48f);
@@ -97,20 +112,31 @@ public class Teammate {
         }
         if(which==0)return;
         int i=which-1;Arm(i);
-        var v=guns[i];v.m.Show(true);v.Detail(d);bool fired=seen>=0&&seen!=p.shots;seen=p.shots;
+        var v=guns[i];v.m.Show(true);v.Detail(Vector3.Distance(eye,p.gunPos));bool fired=seen>=0&&seen!=p.shots;seen=p.shots;
         if(fired)kick=1;else kick=Mathf.Max(0,kick-dt*11.54f);
-        v.Render(p.gunPos,p.gunRot,(p.flags&Suit.TriggerR)!=0?1:0,(p.flags&Suit.Lock)!=0?1:kick,p.pitch,(p.flags&Suit.SeatedMag)!=0,p.ammo!=0,eye);
+        bool lh=(p.flags&Suit.LeftMain)!=0,withdraw=(p.flags&Suit.Withdraw)!=0;
+        bool held=(p.flags&Suit.Stowed)==0;
+        float press=((p.flags>>(lh?24:28))&15)/15f;
+        v.mag.localPosition=v.well.localPosition+(withdraw?v.withdraw*(Mathf.Clamp01(p.pitch)*v.removeLength):Vector3.zero);
+        v.Render(p.gunPos,p.gunRot,held?press:0,(p.flags&Suit.Lock)!=0?1:kick,withdraw?0:p.pitch,(p.flags&Suit.SeatedMag)!=0,p.ammo!=0,eye);
         for(int j=0;j<3;j++){
             var t=supplies[i,j];bool on=(p.mags&(1<<j))!=0&&d<9;
             if(t.gameObject.activeSelf!=on)t.gameObject.SetActive(on);
+            if(on){
+                var follower=t.GetChild(0).gameObject;
+                if(follower.activeSelf!=(d<1.76f))follower.SetActive(d<1.76f);
+            }
         }
         bool carrying=(p.flags&Suit.Held)!=0;
         if(mag[i].gameObject.activeSelf!=carrying)mag[i].gameObject.SetActive(carrying);
-        if(carrying)mag[i].SetPositionAndRotation(p.left+p.leftRot*new Vector3(.013f,.024f,.004f),p.leftRot);
+        if(carrying){
+            Quaternion hand=lh?p.rightRot:p.leftRot;
+            mag[i].SetPositionAndRotation((lh?p.right:p.left)+hand*Sidearm.MagOffset(lh),hand);
+        }
         if(fired){
             sound.Play(i==0?"pistol":"carbine",v.muzzle.position,.734f,.992f,50);
             fx.Shot(v.muzzle.position,v.root.forward,i==1);
-            fx.Casing(v.ejection.position,v.root.right,false);
+            fx.Casing(v.ejection.position,v.root.right,false,i==1);
         }
     }
 }

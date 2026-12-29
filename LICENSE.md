@@ -2,11 +2,11 @@
 
 ## The adaptation
 
-Hollow Acre adapts [SCP-3199, “Humans, Refuted”](https://scp-wiki.wikidot.com/scp-3199) by **bittermixin**, from the [SCP Wiki](https://scp-wiki.wikidot.com/). The SCP Foundation setting and concepts originate with the wiki and its contributors. Hollow Acre, its mission, SCP-derived game content, screenshots and in-engine preview are released under [Creative Commons Attribution-ShareAlike 3.0 Unported](https://creativecommons.org/licenses/by-sa/3.0/). [License text](https://creativecommons.org/licenses/by-sa/3.0/legalcode) · [SCP licensing guide](https://scp-wiki.wikidot.com/licensing-guide)
+Hollow Acre adapts [SCP-3199, “Humans, Refuted”](https://scp-wiki.wikidot.com/scp-3199) by **bittermixin**, from the [SCP Wiki](https://scp-wiki.wikidot.com/). The SCP Foundation setting and concepts originate with the wiki and its contributors. Hollow Acre, its mission, SCP-derived game content, screenshots and in-engine videos are released under [Creative Commons Attribution-ShareAlike 3.0 Unported](https://creativecommons.org/licenses/by-sa/3.0/). [License text](https://creativecommons.org/licenses/by-sa/3.0/legalcode) · [SCP licensing guide](https://scp-wiki.wikidot.com/licensing-guide)
 
 Changes for this adaptation include an original farm layout, a playable cryogenic containment procedure, an original briefing and radio script, a new 3D creature mesh and procedural performances, and original characters and equipment. The article’s separately credited illustration by Ryan Van Dongen is a reference. The illustration itself is not included in the project or downloads.
 
-The in-game voices, sound effects and ambience were generated for this project with Sound. The preview uses an edited mix of the game's audio and staged footage of the Unity scenes.
+The in-game voices, sound effects and ambience were generated for this project with Sound. The two videos use edited mixes of the game's audio and staged Unity captures with scripted camera or controller movement.
 
 ## Third-party materials
 

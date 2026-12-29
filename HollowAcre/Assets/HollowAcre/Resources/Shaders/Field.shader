@@ -9,11 +9,12 @@ Shader "Acre/Field"
  #pragma fragment frag
  #pragma target 3.5
  #pragma multi_compile_instancing
- #pragma multi_compile_local __ ACRE_TERRAIN
+ #pragma multi_compile_local __ ACRE_TERRAIN ACRE_WEAVE
  #include "UnityCG.cginc"
  UNITY_DECLARE_TEX2DARRAY(_GroundAlbedo);
  UNITY_DECLARE_TEX2DARRAY(_GroundNormal);
  sampler2D _Tissue;
+ sampler2D _Ripstop;
  sampler2D _Contact;
  sampler2D _Print;
  sampler2D _Occluders;
@@ -82,7 +83,40 @@ Shader "Acre/Field"
    half ground=1;
    #ifdef ACRE_TERRAIN
     half lightMask=tex2D(_Contact,i.mapUV).r;
-    [branch]if(i.tex.z< -2.5){
+    [branch]if(i.tex.z< -3.5){
+      // Farm safety glass. The mineral deposits and reinforced mesh stay on
+      // the frame while the diffuse view through the pane has binocular depth.
+      float2 pane=w.zy;
+      float2 grainUV=pane*float2(.643,.307);
+      half2 grain=tex2D(_Tissue,grainUV).gb;
+      half streak=tex2D(_Tissue,pane*float2(2.98,.207)).g;
+      float2 room=pane-.834*V.zy/max(.33,abs(V.x));
+      room+=(grain-.46)*float2(.108,.073);
+      half inside=step(0.,w.x*n.x);
+      half pump=step(w.x,0.);
+      half away=step(0.,w.z);
+      float center=lerp(-6.53,2.71,away);
+      float2 d=room-float2(center+lerp(-.65,.53,pump),2.68);
+      d*=float2(.976,2.09);
+      half glow=exp2(-dot(d,d));
+      half track=smoothstep(.038,.294,abs(frac(room.x*.762+.054*room.y)-.5));
+      half skyline=smoothstep(1.19,2.83,room.y+.154*grain.x);
+      half2 wireCell=abs(frac(float2(pane.x+pane.y,pane.x-pane.y)*6.37)-.5);
+      half aa=min(.48,.74*fwidth(pane.x)*6.37);
+      half wire=smoothstep(.014-aa,.039+aa,min(wireCell.x,wireCell.y));
+      half3 fill=lerp(half3(.104,.127,.116),half3(.141,.104,.06),pump);
+      half strength=lerp(.34,.951,abs(pump-away));
+      half3 diff=half3(.009,.012,.011)+fill*strength*(.17+.57*skyline+.227*track+1.361*glow);
+      half3 sky=half3(.008,.015,.021)+half3(.071,.084,.091)*skyline*(.51+.48*track);
+      diff=lerp(diff,sky,inside);
+      diff*=.328+.669*grain.x+.323*grain.y+.325*streak;
+      diff*=.61+.39*wire;
+      diff*=.63+.37*smoothstep(1.383,1.967,w.y+.19*streak);
+      diff+=half3(.028,.031,.034)*pow(1.-saturate(dot(V,n)),2.);
+      albedo=diff*albedo;
+      luminous=.768;
+      rough=.39;
+    }else if(i.tex.z< -2.5){
       // Translucent wired glass. Fogged figures in the next room sit on a
       // separate, parallax-correct depth plane behind the fixed lattice.
       float2 glass=w.xy;
@@ -108,6 +142,22 @@ Shader "Acre/Field"
     }else if(i.tex.z>-.5){
       half3 base=UNITY_SAMPLE_TEX2DARRAY(_GroundAlbedo,i.tex).rgb;
       half3 nm=UNITY_SAMPLE_TEX2DARRAY(_GroundNormal,i.tex).xyz*2-1;
+      half2 stainUV=half2(w.x*.189+w.z*.121,w.y*.31+w.z*.07);
+      half2 age=tex2D(_Tissue,stainUV).gb;
+      // Only the shoulders of the farm lanes use layer 7.25. Texture arrays
+      // pick clay (7) while the fourth vertex channel carries its coverage.
+      // Break the edge with pigment noise, keeping either endpoint exact.
+      [branch] if(i.tex.z>7.08 && i.tex.z<7.4){
+          float3 edgeUV=float3(i.tex.xy,5.);
+          half3 stones=UNITY_SAMPLE_TEX2DARRAY(_GroundAlbedo,edgeUV).rgb;
+          half3 detailN=UNITY_SAMPLE_TEX2DARRAY(_GroundNormal,edgeUV).xyz*2-1;
+          half clay=saturate(rough*1.0625);
+          half wear=(age.x-.5)*.93+(age.y-.5)*.57+(base.g-stones.g)*1.12;
+          clay=saturate(clay+wear*clay*(1.-clay)*3.52);
+          base=lerp(stones,base,clay);
+          nm=lerp(detailN,nm,clay);
+          rough=lerp(.697,.576,clay);
+      }
       [branch] if(w.y<.195 && w.z> -31.5 && w.z<31.5 && abs(w.x)<31.5){
           half2 floorData=tex2D(_Footprint,w.xz*(1.0/64.)+.5).rg;
           half contact=saturate((.195-w.y)*5.75);
@@ -121,8 +171,6 @@ Shader "Acre/Field"
       n=normalize(n+(nm.x*ax+nm.y*ay)*.65);
       albedo*=base*1.85;
       // Broken patina and tide marks on exposed faces. Keep all dirt surface-locked.
-      half2 stainUV=half2(w.x*.189+w.z*.121,w.y*.31+w.z*.07);
-      half2 age=tex2D(_Tissue,stainUV).gb;
       half lower=saturate(1.06-w.y*1.04+1.38*(age.x-.49))*(1-abs(i.nor.y));
       albedo*= (0.77+age.y*.43)*(1.-lower*half3(.49,.52,.56));
       if (i.tex.z>9.5 && i.tex.z<10.5){
@@ -162,6 +210,17 @@ Shader "Acre/Field"
     albedo*=lerp(half3(.79,.78,.75)+detail.r*.33+weave*.11,
       half3(.17,.15,.142)+detail.g*.758+detail.b*half3(.18,.21,.235)+weave*.311+micro.g*.321+micro.b*.178,skin);
     n=normalize(n+half3(detail.r-.5,detail.b-.5,weave-.5)*lerp(.145,.412,skin)*(1-glint*kit*.782));
+    #if defined(ACRE_WEAVE)
+       // Woven highlights and scuffs stay on the cloth while the arms move.
+       half4 yarn=tex2D(_Ripstop,i.tex.xy*8.4);
+       half cloth=saturate((rough-.43)*4.6)*(1-luminous);
+       half tooth=(yarn.a-.576)*.72+(yarn.b-.5)*.68;
+       half wear=saturate(4*(yarn.b-.58)+micro.g-.65);
+       n=normalize(n+half3(yarn.x-.5,yarn.y-.5,(yarn.x-yarn.y)*.54)*(.294*cloth));
+       albedo*=1+cloth*tooth;
+       albedo+=cloth*wear*half3(.012,.010,.007);
+       rough=saturate(rough+cloth*(.118*tooth-.043*wear));
+    #endif
    #endif
    float3 dl=w-_EyeLamp.xyz;
    float ls=.001+dot(dl,dl);

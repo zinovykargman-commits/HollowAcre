@@ -28,7 +28,7 @@ public partial class Review:MonoBehaviour {
     }
     IEnumerator Start(){
         c=gameObject.AddComponent<Camera>();c.nearClipPlane=.025f;c.farClipPlane=150;c.allowHDR=false;
-        var m=MeshFile.Read("Art/Specimen").Spawn(null,Art.flesh);
+        var m=MeshFile.Read("Art/Specimen").Spawn(null,Specimen.Tissue);
         m.root.localRotation=Quaternion.Euler(0,156,0);
         m.Parent("Eye.L","Head");m.Parent("Eye.R","Head");m.Parent("Jaw","Head");m["Head"].localRotation=Quaternion.Euler(18,17,-4);
         m["Jaw"].localRotation=Quaternion.Euler(2,0,0);
@@ -59,7 +59,7 @@ public partial class Review:MonoBehaviour {
         Check(!range.Trace(shot,(new Vector3(.71f,1.43f,-83.17f)-shot).normalized,5,out _)&&range.Total==4,"practice miss");
         range.Reset();
         Check(range.Hits==0&&range.Total==0&&range.Centers==0,"practice reset");
-        yield return null;Bench(room);
+        yield return null;yield return Bench(room);
         void Shot(Yard y,string name,Vector3 p,Vector3 look,float angle=60,float lamp=.6f){
             Aim(p,look,angle,lamp);y.UpdateHalos(p);Shoot(c,name,1190,739);
         }

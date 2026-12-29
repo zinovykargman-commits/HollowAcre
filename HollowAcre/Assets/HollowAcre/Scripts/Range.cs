@@ -65,8 +65,9 @@ public class Range {
         }
         Refresh();
     }
+    public Transform touched {get;private set;}
     public bool Trace(Vector3 start,Vector3 direction,float distance,out Vector3 impact){
-        impact=default;
+        touched=null;impact=default;
         if(direction.z>=-.045f)return false;
         float q=(Depth-start.z)/direction.z;
         Vector3 point=start+direction*q;
@@ -82,7 +83,7 @@ public class Range {
             float radius=Vector3.Distance(hit,pivot[i].TransformPoint(-Y*.337f));
             if(radius>Radius)continue;
             Hits++;if(radius<.092f)Centers++;
-            impact=hit;
+            touched=pivot[i];impact=hit;
             velocity[i]=Mathf.Clamp(velocity[i]+87+43*(1-radius/Radius),-135,156);
             feedback[i]=.173f;lamps[i].gameObject.SetActive(true);Refresh();return true;
         }

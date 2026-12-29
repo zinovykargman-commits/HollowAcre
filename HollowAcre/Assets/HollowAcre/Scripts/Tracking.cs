@@ -12,6 +12,24 @@ namespace HollowAcre {
 public sealed class Palm {
     public Pose pose;
     public Quaternion aim;
+    // The laser belongs to the UI. The grip sample drives the entire hand and weapon.
+    public Quaternion neutral=Quaternion.identity,grip=Quaternion.identity;
+    float elapsedLost=5;
+    public float lost=>elapsedLost;
+    public void ReadFit(int hand){
+        string key="ha-wrist-"+hand;
+        var q=new Quaternion(PlayerPrefs.GetFloat(key+"x"),PlayerPrefs.GetFloat(key+"y"),
+            PlayerPrefs.GetFloat(key+"z"),PlayerPrefs.GetFloat(key+"w",1));
+        neutral=Quaternion.Dot(q,q)>.98f&&Quaternion.Angle(Quaternion.identity,q)<46?q.normalized:Quaternion.identity;
+    }
+    public void SaveFit(int hand,Quaternion q){
+        neutral=q.normalized;
+        #if !ACRE_QA
+        string key="ha-wrist-"+hand;
+        PlayerPrefs.SetFloat(key+"x",neutral.x);PlayerPrefs.SetFloat(key+"y",neutral.y);
+        PlayerPrefs.SetFloat(key+"z",neutral.z);PlayerPrefs.SetFloat(key+"w",neutral.w);
+        #endif
+    }
     public bool tracked,first,second,pressed1,pressed2,grab,pinch,fire,tap,clicked,stick;
     public Vector2 axis;
     public float squeeze,trigger;
@@ -19,7 +37,7 @@ public sealed class Palm {
     XrController control;
     QuaternionControl pointer;
     bool wasGrab,wasFire,wasFirst,wasSecond,wasStick;
-    public void Update(int i,Vector3 reference,Quaternion turn,Vector3 head,Quaternion body){
+    public void Update(int i,Vector3 reference,Quaternion turn,Vector3 head,Quaternion body,float dt){
         var slot=i==0?XRNode.LeftHand:XRNode.RightHand;
         if(!device.isValid)device=InputDevices.GetDeviceAtXRNode(slot);
         bool ok=device.TryGetFeatureValue(CommonUsages.devicePosition,out Vector3 pos);
@@ -35,7 +53,9 @@ public sealed class Palm {
             heading=pointer!=null?pointer.ReadValue():default;
             if(Quaternion.Dot(heading,heading)<.9f)heading=rot*Quaternion.Euler(-31,0,0);
             aim=turn*heading;
-            pose=new Pose(reference+turn*pos,aim);
+            grip=turn*rot*Quaternion.Euler(-31f,0,0);
+            pose=new Pose(reference+turn*pos,grip*neutral);
+            elapsedLost=0;
             device.TryGetFeatureValue(CommonUsages.primaryButton,out first);
             device.TryGetFeatureValue(CommonUsages.secondaryButton,out second);
             device.TryGetFeatureValue(CommonUsages.grip,out squeeze);
@@ -43,7 +63,16 @@ public sealed class Palm {
             device.TryGetFeatureValue(CommonUsages.primary2DAxis,out axis);
             device.TryGetFeatureValue(CommonUsages.primary2DAxisClick,out stick);
         } else {
-            pose=new Pose(head+body*new Vector3((i*2-1)*.25f,-.545f,.14f),body*Quaternion.Euler(54,0,0));aim=pose.rotation;
+            elapsedLost+=dt;
+            float s=i*2-1;
+            var rest=head+body*new Vector3(s*.27f,-.53f,.13f);
+            var relax=body*Quaternion.Euler(55,s*6,s*12);
+            float fade=elapsedLost>=.58f?1:elapsedLost<.105f?0:Damp(10,dt);
+            if(Quaternion.Dot(pose.rotation,pose.rotation)<.9f||Vector3.Distance(head,pose.position)>1.8f)
+                pose=new Pose(rest,relax);
+            pose.position=Vector3.Lerp(pose.position,rest,fade);
+            pose.rotation=Quaternion.Slerp(pose.rotation,relax,fade);
+            aim=pose.rotation;
             first=second=stick=false;trigger=squeeze=0;axis=Vector2.zero;
         }
         Edges();
@@ -71,18 +100,44 @@ public sealed class Pilot {
     public Quaternion rawRotation=Quaternion.identity;
     public Vector3 Offset=>floor-Flat(Turn*rawHead)+Y*adjust;
     Quaternion Turn=>Quaternion.AngleAxis(turn,Y);
-    float turn,adjust,waiting,baseline,holdMin,holdMax,span,holdHeight;
+    float turn,adjust,waiting,baseline,holdMin,holdMax,holdHeight;
     bool snap,first=true,floorMode;
+    public bool calibrated {get;private set;}
+    Quaternion startLeft,startRight,meanLeft,meanRight;
+    Vector3 leftBase,rightBase;
+    int samples;
+    public float leftReach=1,rightReach=1;
     Vector3 momentum,lastRaw;
     float retest;
     InputDevice hmd;
     public string fitStatus;
+    public bool captions=true,tips=true,gripRelease;
+    public int turnStyle;
+    public void SaveOptions(){
+        #if !ACRE_QA
+        PlayerPrefs.SetInt("ha-hints",tips?1:0);
+        PlayerPrefs.SetInt("ha-cc",captions?1:0);
+        PlayerPrefs.SetInt("ha-turn",turnStyle);
+        PlayerPrefs.Save();
+        #endif
+    }
     public Pilot(Camera main){
         cam=main;cam.nearClipPlane=.035f;cam.farClipPlane=108;cam.allowHDR=false;cam.allowMSAA=true;
         cam.gameObject.tag="MainCamera";
         height=Mathf.Clamp(PlayerPrefs.GetFloat("ha-eye",1.659f),1.13f,2.24f);
         reach=Mathf.Clamp(PlayerPrefs.GetFloat("ha-reach",1),.81f,1.21f);
-        auto=true;
+        calibrated=PlayerPrefs.GetInt("ha-body-v2",0)==1;
+        if(calibrated){
+            l.ReadFit(0);r.ReadFit(1);
+            leftReach=Mathf.Clamp(PlayerPrefs.GetFloat("ha-left-arm",reach),.81f,1.21f);
+            rightReach=Mathf.Clamp(PlayerPrefs.GetFloat("ha-right-arm",reach),.81f,1.21f);
+        } else leftReach=rightReach=reach;
+        auto=!calibrated;
+        #if !ACRE_QA
+        tips=PlayerPrefs.GetInt("ha-hints",1)!=0;
+        captions=PlayerPrefs.GetInt("ha-cc",1)!=0;
+        turnStyle=Mathf.Clamp(PlayerPrefs.GetInt("ha-turn",0),0,2);
+        #endif
         p.headRot=p.rightRot=p.leftRot=p.gunRot=Quaternion.identity;
         p.health=100;p.height=height;
         WantedFloor();
@@ -109,33 +164,62 @@ public sealed class Pilot {
     }
     public void StopFit(){measuring=false;auto=false;ResetSample();}
     public void Resume(){first=true;waiting=0;WantedFloor();ResetSample();}
-    void ResetSample(){fitSeconds=span=holdHeight=0;holdMin=5;holdMax=-5;}
+    float leftLength,rightLength;
+    void ResetSample(){samples=0;leftLength=rightLength=fitSeconds=holdHeight=0;holdMin=5;holdMax=-5;}
+    public static float FittedReach(float shoulderToGrip,float eyes)=>
+        Mathf.Clamp((shoulderToGrip-.048f)/(.623f*eyes/1.659f),.81f,1.21f);
     void Measure(float dt){
         bool neutral=(p.headRot*Y).y>.954f;
         float raw=rawHead.y;
         bool sensible=raw>1.126f&&raw<2.245f;
         bool valid=neutral&&live&&dt<=.081f&&(sensible||!floorMode);
-        float distance=Vector3.Distance(l.pose.position,r.pose.position);
+        var flat=Quaternion.Inverse(Quaternion.Euler(0,Angle(p.headRot,bodyAngle),0));
+        var a=flat*(l.pose.position-p.head);
+        var b=flat*(r.pose.position-p.head);
+        var qa=flat*l.grip;
+        var qb=flat*r.grip;
+        // Straight wrists, thumbs up. Save each hand independently in grip space.
+        // Never overwrite a valid fit from a sideways glance, a single sample or a lost device.
         if(measuring){
-            bool arms=l.tracked&&r.tracked&&distance>height*.52f&&
-                Mathf.Abs(l.pose.position.y-r.pose.position.y)<.295f&&
-                Mathf.Abs((l.pose.position.y+r.pose.position.y)*.5f-p.head.y)<.457f;
-            valid&=arms;
-            fitStatus=!neutral?"Look straight ahead":!arms?"Spread both arms at shoulder height":"Stay still";
+            float h=sensible?raw:height;
+            float scale=h/1.659f;
+            bool seen=l.tracked&&r.tracked;
+            bool spread=a.x<-.047f&&b.x>.047f&&b.x-a.x<.91f*scale;
+            bool arms=seen&&spread&&a.z>.378f*scale&&b.z>.378f*scale&&
+                Mathf.Abs(a.y-b.y)<.139f&&Mathf.Abs(a.z-b.z)<.17f&&
+                Mathf.Abs((a.y+b.y)*.5f+.174f*scale)<.227f;
+            bool straight=Quaternion.Angle(qa,Quaternion.identity)<45&&Quaternion.Angle(qb,Quaternion.identity)<45;
+            valid&=arms&&straight;
+            fitStatus=!seen?"Keep both hands in view":!neutral?"Look straight ahead":!arms?"Reach straight forward":!straight?"Thumbs up, wrists straight":"Hold still";
+            if(valid&&samples>0&&((a-leftBase).sqrMagnitude>.0025f||(b-rightBase).sqrMagnitude>.0025f||
+                    Quaternion.Angle(qa,startLeft)>10||Quaternion.Angle(qb,startRight)>10)){
+                ResetSample();fitStatus="Hold both hands steady";
+            }
+            if(samples==0){startLeft=meanLeft=qa;startRight=meanRight=qb;leftBase=a;rightBase=b;}
+            float weight=1f/(samples+1);
+            meanLeft=Quaternion.Slerp(meanLeft,qa,weight);meanRight=Quaternion.Slerp(meanRight,qb,weight);
+            var shoulder=new Vector3(.217f,-.217f,-.123f)*scale;
+            leftLength+=dt*(a-new Vector3(-shoulder.x,shoulder.y,shoulder.z)).magnitude;
+            rightLength+=dt*(b-shoulder).magnitude;
         }
         if(!valid){ResetSample();return;}
         holdMin=Mathf.Min(holdMin,raw);holdMax=Mathf.Max(holdMax,raw);
-        if(holdMax-holdMin>.047f){ResetSample();return;}
-        fitSeconds+=dt;holdHeight+=raw*dt;span+=distance*dt;
-        if(fitSeconds<(auto?.73f:1.07f))return;
+        if(holdMax-holdMin>.044f){ResetSample();return;}
+        fitSeconds+=dt;holdHeight+=raw*dt;samples++;
+        if(fitSeconds<(auto?.76f:1.07f)||samples<(auto?18:25))return;
         baseline=holdHeight/fitSeconds;
         if(sensible){height=baseline;adjust=0;}
         else adjust=height-baseline;
         if(measuring){
-            // Shoulder span and controller offsets are excluded from the two arm lengths.
-            float reachInMetres=(span/fitSeconds-.438f*height/1.659f)*.5f-.047f;
-            reach=Mathf.Clamp(reachInMetres/(.623f*height/1.659f),.81f,1.21f);
-            PlayerPrefs.SetFloat("ha-eye",height);PlayerPrefs.SetFloat("ha-reach",reach);PlayerPrefs.Save();
+            leftReach=FittedReach(leftLength/fitSeconds,height);rightReach=FittedReach(rightLength/fitSeconds,height);
+            reach=.5f*(leftReach+rightReach);
+            l.SaveFit(0,Quaternion.Inverse(meanLeft));r.SaveFit(1,Quaternion.Inverse(meanRight));
+            #if !ACRE_QA
+            PlayerPrefs.SetFloat("ha-eye",height);PlayerPrefs.SetFloat("ha-reach",reach);
+            PlayerPrefs.SetFloat("ha-left-arm",leftReach);PlayerPrefs.SetFloat("ha-right-arm",rightReach);
+            PlayerPrefs.SetInt("ha-body-v2",1);PlayerPrefs.Save();
+            #endif
+            calibrated=true;
             accepted=true;fitStatus="Fit saved";
         }
         auto=measuring=false;ResetSample();
@@ -182,13 +266,17 @@ public sealed class Pilot {
         live=true;rawHead=raw;rawRotation=q;
         p.headRot=Turn*q;
         p.head=floor+Y*Mathf.Clamp(rawHead.y+adjust,.23f,2.74f);
-        l.Update(0,Offset,Turn,p.head,Quaternion.Euler(0,bodyAngle,0));
-        r.Update(1,Offset,Turn,p.head,Quaternion.Euler(0,bodyAngle,0));
+        l.Update(0,Offset,Turn,p.head,Quaternion.Euler(0,bodyAngle,0),dt);
+        r.Update(1,Offset,Turn,p.head,Quaternion.Euler(0,bodyAngle,0),dt);
         if(auto||measuring)Measure(dt);
         var delta=raw-lastRaw;lastRaw=raw;var oldTurn=Turn;
         if(delta.sqrMagnitude>.57f)delta=Vector3.zero;
-        if(!snap&&allowTurn&&Mathf.Abs(r.axis.x)>.699f){
-            float jump=30*Mathf.Sign(r.axis.x);turn+=jump;bodyAngle+=jump;snap=true;
+        if(turnStyle==2&&allowTurn){
+            float input=Mathf.InverseLerp(.198f,.987f,Mathf.Abs(r.axis.x));
+            float deltaTurn=input*input*Mathf.Sign(r.axis.x)*113f*dt;
+            turn+=deltaTurn;bodyAngle+=deltaTurn;p.headRot=Turn*q;
+        }else if(!snap&&allowTurn&&Mathf.Abs(r.axis.x)>.699f){
+            float jump=(turnStyle==0?30:45)*Mathf.Sign(r.axis.x);turn+=jump;bodyAngle+=jump;snap=true;
             p.headRot=Turn*q;r.Pulse(.16f,.036f);
         }
         if(Mathf.Abs(r.axis.x)<.398f)snap=false;
@@ -201,7 +289,7 @@ public sealed class Pilot {
         float drop=PhysicalDrop(height,p.head.y,p.headRot);
         var heading=Quaternion.Euler(0,Mathf.Abs(look)<.82f?yaw:bodyAngle,0);
         float magnitude=Mathf.Min(1,l.axis.magnitude);
-        if(l.clicked)running=!running;
+        if(l.clicked&&allowMove&&!gripRelease)running=!running;
         if(magnitude<.23f||down||drop>.27f)running=false;
         moveSpeed=down?.66f:running?4.36f:Mathf.Lerp(2.51f,1.26f,Mathf.InverseLerp(.16f,.57f,drop));
         var wish=allowMove&&!measuring?heading*new Vector3(l.axis.x,0,l.axis.y).normalized*moveSpeed*Mathf.InverseLerp(.165f,.94f,magnitude):Vector3.zero;
@@ -213,7 +301,7 @@ public sealed class Pilot {
         p.yaw=bodyAngle;p.height=height;
         var spin=Turn*Quaternion.Inverse(oldTurn);
         p.left=floor+spin*(l.pose.position-old);p.right=floor+spin*(r.pose.position-old);
-        l.aim=spin*l.aim;r.aim=spin*r.aim;l.pose.rotation=l.aim;r.pose.rotation=r.aim;
+        l.aim=spin*l.aim;r.aim=spin*r.aim;l.pose.rotation=spin*l.pose.rotation;r.pose.rotation=spin*r.pose.rotation;
         l.pose.position=p.left;r.pose.position=p.right;
         p.leftRot=l.pose.rotation;p.rightRot=r.pose.rotation;
         p.flags=(l.grab?Suit.GripL:0)|(r.grab?Suit.GripR:0)|(l.fire?Suit.TriggerL:0)|(r.fire?Suit.TriggerR:0)|(down?Suit.Down:0);

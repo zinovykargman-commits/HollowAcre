@@ -1,0 +1,105 @@
+HOLLOW ACRE     ENVIRONMENT SOURCE
+=================================
+
+The game builds the station and farm from the C# sources at runtime.
+The supplied artwork and light maps are already in Resources/Art.
+You only need to regenerate them when editing the art or scene.
+
+Where to edit
+-------------
+
+Under HollowAcre/Assets/HollowAcre/Scripts, Station.cs and Outpost*.cs
+build the issue counter, briefing bay, range and service equipment.
+Farm.cs, FarmDetails.cs and Farmscape*.cs establish the route, buildings,
+machinery and room dressing. Timberline.cs, Landscape*.cs and Brushwork.cs
+build the surrounding woods, road, roots, worn verges and nest bedding.
+Yard.cs and Setwork*.cs build shared meshes, fixed ink, fixtures and moving
+mechanical parts. Measurements use Unity metres with Y vertical.
+
+Plan in Yard.cs holds gameplay coordinates. Keep the two gun mats at
+X +/-1.05, Z -76.79 and the actual counter support surface at Y 0.950.
+The front edge is nearest the player. Check both weapons after changing it.
+The separate gun placement and physics code handle the grip offsets.
+
+For each refill case, the top of the pale handle lies at Plan.Ammo[i]
+plus (-sign(x) * 0.147, 0.0175, 0). The contact face measures 0.052 by
+0.181 m in XZ. The recovery switch faces +X and is centred on the plane
+X -2.019, Y 1.333, Z -20.4. Its face is 0.164 high and 0.163 across.
+The cryo plungers and gate switch use Containment.Pad and Deflection.
+
+Yard.Grade(x,z) samples the displayed triangle or the relevant sill or floor.
+The armory has its own level floor. The field's coarse support plane is used
+during navigation construction, with a separate mesh to support loose gear.
+If the ground changes, check mags in both wheel ruts, at all three thresholds
+and beside the recovery vehicle.
+
+Occlusion and batching
+----------------------
+
+Each building has one open entrance. Wired glazing and the repaired rear
+doors are opaque. LandscapeSight.cs groups static room fixtures and tests
+their bounds against expanded doorway openings. It leaves working contacts,
+bodies, moving equipment, effects and physics independent. The culling input
+is the head centre, or the posed camera for a gallery capture. Both eyes use
+the same result. Upper and overhead inspection cameras retain all groups.
+
+When adding interior detail, call y.Interior(room,group) for a group with
+a tight bounding box. Use room 1 for the pump house, 2 for the hatchery and
+3 for the barn. Return to y.Interior(0) before adding anything exterior.
+If you open another door, remove a wall or make glass transparent, update the
+opening tests and check both sides of every entrance before using the result.
+Keep the order of light-map faces the same in both quality tiers.
+
+Rebuilding printed and cutout artwork
+-------------------------------------
+
+Run the following PowerShell commands from the source root on Windows.
+The small generators use .NET Framework and System.Drawing. They read the
+two included typefaces and have no additional runtime dependencies.
+
+  $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+  $res = "HollowAcre/Assets/HollowAcre/Resources"
+  New-Item -ItemType Directory -Force -Path ".artwork" | Out-Null
+  & $csc /nologo /r:System.Drawing.dll /out:.artwork\FieldKit.exe .\Authoring\FieldKit.cs
+  & .\.artwork\FieldKit.exe "$res/Art/FieldKit.png" "$res/Type" "$res/Art/Workshop.png"
+  & $csc /nologo /r:System.Drawing.dll /out:.artwork\Thicket.exe .\Authoring\Thicket.cs
+  & .\.artwork\Thicket.exe "$res/Art/Thicket.png"
+
+FieldKit.png holds stationary signs and stock labels at 2048 square.
+Workshop.png holds instruments and paper details at 1024 square.
+Thicket.png has sixteen masked tiles at 2048 square. The Brush shader
+reads its alpha coverage, and the vertex data controls wind displacement.
+Retain the included import settings and tile borders for mipmaps.
+
+Rebaking the light maps
+-----------------------
+
+Use a desktop QA build made with HollowAcre.EditorTools.Build.Qa.
+The gallery below exports the actual scene geometry when ACRE_BAKE is 1.
+Use a full-detail capture to generate both sets of maps. Python dependencies
+for the offline tools are NumPy, SciPy and embreex.
+
+  $env:ACRE_BAKE = "1"
+  $env:ACRE_REDUCED = "0"
+  $dir = New-Item -ItemType Directory -Force -Path ".artwork/gallery"
+  $env:ACRE_SHOTS = $dir.FullName
+  $proc = Start-Process -FilePath ".\playtest\HollowAcre.exe" -WindowStyle Hidden -ArgumentList "-gallery","-noaudio" -Wait -PassThru
+  if ($proc.ExitCode -ne 0) { throw "Gallery failed" }
+  python Authoring/relight.py $dir.FullName Depot Grounds
+  Copy-Item -LiteralPath (Join-Path $dir.FullName "lamps.txt") -Destination "Authoring/lamps.txt" -Force
+  python Authoring/ground.py
+  $env:ACRE_BAKE = "0"
+
+The capture produces Depot.dat, Grounds.dat and lamps.txt. The two DAT files
+are intermediate geometry. The baker writes Depot.bytes and Grounds.bytes
+with a per-face chart lookup and a single-channel contact atlas. The ground script
+uses the supplied lamps.txt to generate Footprint.bytes, a 1536 x 1536
+two-channel map of contact light and staining. Records beginning with B
+describe occluders, L gives light positions and S gives contact ellipses.
+
+Rebuild the QA player so it imports the new resources. Check HA_BAKE in its
+log. Both numbers for each map should match on a full-detail run and with
+ACRE_REDUCED set to 1. Check the issue counter, all three doorways looking in
+and out, valves, warm and frozen clutches and the route back to the truck.
+Desktop captures can check alignment and visibility. Measure frame time,
+stereo comfort and controller reach on the target headset.

@@ -91,11 +91,12 @@ public partial class Operation {
             yield return SelectXR("fit",rh);
             Check(menu.page==Page.Fit,"fit button from Touch aim");
             if(menu.page==Page.Fit){
-                XRHand(RHand,new Vector3(.841f,1.41f,.078f),Quaternion.identity);
-                XRHand(LHand,new Vector3(-.841f,1.41f,.078f),Quaternion.identity);
+                XRHand(RHand,new Vector3(.213f,1.491f,.559f),Quaternion.identity);
+                XRHand(LHand,new Vector3(-.212f,1.487f,.552f),Quaternion.identity);
                 yield return new WaitForSecondsRealtime(1.38f);
                 Debug.Log($"HA_XR calibration {pilot.height:F3} reach {pilot.reach:F3} accepted={pilot.accepted}");
                 Check(pilot.accepted&&Mathf.Abs(pilot.height-1.68f)<.03f,"OpenXR calibration");
+                Check(Mathf.Abs(pilot.leftReach-1)<.088f&&Mathf.Abs(pilot.rightReach-1)<.088f,"independent neutral wrist reach");
                 XRHand(LHand,lh,Quaternion.identity);yield return SelectXR("back",rh);
             }
             if(menu.page==Page.Hub)yield return SelectXR("solo",rh);
@@ -108,7 +109,24 @@ public partial class Operation {
                 XRHand(LHand,lh,Quaternion.identity);
                 yield return new WaitForSecondsRealtime(.36f);
                 yield return Stereo("armory");
+                Check(gun.atBelt,"issue is placed at belt");
                 var v=gun.view;
+                CA.ConformanceAutomationSetFloat(RHand,RHand+"/input/trigger/value",1);
+                yield return new WaitForSecondsRealtime(.12f);
+                CA.ConformanceAutomationSetFloat(RHand,RHand+"/input/trigger/value",0);
+                Check(gun.loaded==gun.capacity,"no unheld shot");
+                XRHand(RHand,gun.hip-pilot.floor,Quaternion.Euler(33,0,0));
+                yield return new WaitForSecondsRealtime(.128f);
+                CA.ConformanceAutomationSetFloat(RHand,RHand+"/input/squeeze/value",1);
+                yield return new WaitForSecondsRealtime(.176f);
+                Check(gun.inHand&&pilot.r.grab,"Touch squeeze draws from belt");
+                XRHand(RHand,rh,Quaternion.identity);
+                yield return new WaitForSecondsRealtime(.21f);
+                CA.ConformanceAutomationSetPose(RHand,RHand+"/input/aim/pose",rh,Quaternion.Euler(28,16,0));
+                yield return new WaitForSecondsRealtime(.203f);
+                Check(Quaternion.Angle(pilot.r.aim,pilot.r.pose.rotation)>20&&Quaternion.Angle(v.root.rotation,Quaternion.identity)<3,"wrist decoupled from pointer ray");
+                XRHand(RHand,rh,Quaternion.identity);
+                yield return Stereo("pistol");
                 int before=gun.loaded;
                 CA.ConformanceAutomationSetFloat(RHand,RHand+"/input/trigger/value",1);
                 yield return new WaitForSecondsRealtime(.11f);
@@ -143,9 +161,142 @@ public partial class Operation {
                 Check(gun.loaded==gun.capacity&&gun.chamber,"manual live cycle");
                 XRHand(LHand,lh,Quaternion.identity);XRHead(1.51f,81);
                 yield return new WaitForSecondsRealtime(.19f);yield return Stereo("vest");
+                float hips=body.pelvis.y;
+                XRHead(1.086f,81);yield return new WaitForSecondsRealtime(.336f);
+                Check(body.pelvis.y<hips-.278f&&body.drop>.411f,"look down squad crouch");
+                yield return Stereo("squat");
+                XRHead(1.51f,81);yield return new WaitForSecondsRealtime(.304f);
+                Check(Mathf.Abs(body.pelvis.y-hips)<.035f&&body.drop<.021f,"look down and stand back up");
+                CA.ConformanceAutomationSetFloat(RHand,RHand+"/input/squeeze/value",0);
+                yield return new WaitForSecondsRealtime(.85f);
+                Check(gun.onGround&&gun.rig.body.position.y<.165f,"Touch release plus real rigid body fall");
+                var fallen=v.root.position-pilot.floor;
+                XRHand(LHand,fallen+Y*.055f,Quaternion.identity);
+                yield return new WaitForSecondsRealtime(.12f);
+                CA.ConformanceAutomationSetFloat(LHand,LHand+"/input/squeeze/value",1);
+                yield return new WaitForSecondsRealtime(.13f);
+                Check(gun.inHand&&gun.leftHanded,"other hand recovered same gun");
+                XRHead(1.68f);XRHand(LHand,lh,Quaternion.identity);
+                yield return new WaitForSecondsRealtime(.26f);
+                int original=gun.loaded;
+                CA.ConformanceAutomationSetFloat(LHand,LHand+"/input/trigger/value",1);
+                yield return new WaitForSecondsRealtime(.14f);
+                CA.ConformanceAutomationSetFloat(LHand,LHand+"/input/trigger/value",0);
+                Check(gun.loaded+1==original,"opposite trigger fires");
+                yield return Stereo("left");
+                XRHand(LHand,gun.hip-pilot.floor,Quaternion.Euler(49,-8,0));
+                yield return new WaitForSecondsRealtime(.19f);
+                CA.ConformanceAutomationSetFloat(LHand,LHand+"/input/squeeze/value",0);
+                yield return new WaitForSecondsRealtime(.18f);
+                Check(gun.atBelt,"cross draw returned on release");
+                yield return XRBench();
+
+                Session(Phase.Field,77);ApplyState();XRHead(1.68f);
+                yield return new WaitForSecondsRealtime(.813f);
+                yield return Stereo("night");
+                var originalPosition=eye.transform.position;
+                var originalRotation=eye.transform.rotation;
+                int normalView=eye.cullingMask;
+                world.health[Slot]=0;world.bleed[Slot]=38;
+                for(int f=0;f<65&&!encounter.Playing;f++)yield return null;
+                Check(encounter.Playing&&!menu.Visible,"XR casualty starts in world");
+                float clash=clock;
+                float wall=Time.realtimeSinceStartup;
+                while(encounter.Playing&&clock-clash<.661f)yield return null;
+                Debug.Log($"HA_XR strike t={clock-clash:F3} wall={Time.realtimeSinceStartup-wall:F3} active={encounter.Playing}");
+                yield return Stereo("last-sight");
+                Check(encounter.Playing&&eye.cullingMask!=normalView,"local stereo attack isolated");
+                Check((eye.transform.position-originalPosition).sqrMagnitude<.000001f&&Quaternion.Angle(originalRotation,eye.transform.rotation)<.1f,
+                    "attack never moves headset view");
+                XRHead(1.61f,12);for(int f=0;f<9;f++)yield return null;
+                Check(Mathf.Abs(eye.transform.position.y-1.61f)<.014f&&Quaternion.Angle(originalRotation,eye.transform.rotation)>10,"XR head remains mobile during attack");
+                XRHead(1.68f);
+                for(int f=0;f<2200&&encounter.Playing;f++)yield return null;
+                Check(!encounter.Playing&&menu.page==Page.End&&eye.cullingMask==normalView,"stereo restored after defeat");
+                yield return Stereo("defeat");
             }
         }
         Debug.Log($"HA_XR_END checks={checks} failed={failed}");Application.Quit();
+    }
+    IEnumerator XRBench(){
+        const string pressure="/input/squeeze/value";
+        void Grip(string side,bool on)=>CA.ConformanceAutomationSetFloat(side,side+pressure,on?1:0);
+        var rest=GunView.RestPosition(1);
+        var mark=new Vector3(rest.x+.124f,0,rest.z-.63f);
+        var hand=new Vector3(-.171f,1.341f,.343f);
+        var flat=Quaternion.Euler(1.22f,-1.61f,3);
+        XRHand(LHand,hand,flat);
+        XRHand(RHand,new Vector3(.226f,1.18f,.24f),Quaternion.identity);
+        float begin=Time.realtimeSinceStartup;
+        while(Time.realtimeSinceStartup-begin<4.3f){
+            var delta=mark-pilot.floor;
+            if(delta.sqrMagnitude<.0064f)break;
+            Vector2 vec=new Vector2(delta.x,delta.z);
+            CA.ConformanceAutomationSetVec2(LHand,LHand+"/input/thumbstick",vec.normalized*Mathf.Lerp(.26f,1,Mathf.InverseLerp(.107f,.85f,vec.magnitude)));
+            yield return null;
+        }
+        CA.ConformanceAutomationSetVec2(LHand,LHand+"/input/thumbstick",Vector2.zero);
+        XRHead(1.62f,39);yield return new WaitForSecondsRealtime(.44f);
+        float reach=(rest-pilot.floor).magnitude;
+        Debug.Log($"HA_XR rack floor={pilot.floor:F3} toGrip={rest-pilot.floor:F3}");
+        Check(Vector3.Distance(mark,pilot.floor)<.153f&&reach<1.42f,"walk to right cradle with thumbstick");
+        if(Vector3.Distance(mark,pilot.floor)>.34f){XRHead(1.68f);yield break;}
+        yield return Stereo("rack");
+        var benchTurn=GunView.OnBench(1);
+        XRHand(LHand,rest-pilot.floor+Y*.019f,benchTurn);
+        yield return new WaitForSecondsRealtime(.124f);Grip(LHand,true);
+        yield return new WaitForSecondsRealtime(.18f);
+        Check(gun.weapon==2&&gun.leftHanded&&gun.inHand,"Touch left-hand carbine lift");
+        if(gun.weapon!=2){Grip(LHand,false);XRHead(1.68f);yield break;}
+        var v=gun.view;
+        XRHand(LHand,rest-pilot.floor+Y*.236f,benchTurn);
+        yield return new WaitForSecondsRealtime(.199f);
+        XRHead(1.68f,19);XRHand(LHand,hand,flat);
+        yield return new WaitForSecondsRealtime(.44f);
+        XRHand(RHand,v.rest.position-pilot.floor,flat);
+        yield return new WaitForSecondsRealtime(.107f);Grip(RHand,true);
+        yield return new WaitForSecondsRealtime(.174f);
+        Check(gun.supporting,"Touch support grip");
+        yield return Stereo("brace");
+        int before=gun.loaded;
+        CA.ConformanceAutomationSetFloat(LHand,LHand+"/input/trigger/value",1);
+        yield return new WaitForSecondsRealtime(.197f);
+        CA.ConformanceAutomationSetFloat(LHand,LHand+"/input/trigger/value",0);
+        Grip(RHand,false);yield return new WaitForSecondsRealtime(.213f);
+        int retained=gun.loaded;
+        Check(retained<before-1&&retained>1,"supported automatic burst");
+        XRHead(1.638f,37);XRHand(RHand,v.baseplate.position-pilot.floor,flat);
+        yield return new WaitForSecondsRealtime(.116f);Grip(RHand,true);
+        yield return new WaitForSecondsRealtime(.122f);
+        XRHand(RHand,v.baseplate.position-pilot.floor+v.root.rotation*v.withdraw*(v.removeLength+.046f),flat);
+        yield return new WaitForSecondsRealtime(.209f);
+        Check(gun.heldMag&&!gun.seated&&gun.heldCount==retained-1,"Touch baseplate pull retains exact rounds");
+        var deltaMag=Sidearm.MagOffset(true);
+        for(int j=0;j<=20;j++){
+            var center=v.well.position+v.root.rotation*(v.withdraw*Mathf.Lerp(v.removeLength+.089f,.009f,j/20f)-deltaMag);
+            XRHand(RHand,center-pilot.floor,v.root.rotation);
+            yield return null;
+            if(j==6)yield return Stereo("insert");
+        }
+        yield return new WaitForSecondsRealtime(.12f);
+        Grip(RHand,false);yield return new WaitForSecondsRealtime(.13f);
+        Check(gun.seated&&gun.loaded==retained,"Touch partial reseat conserves ammo");
+        XRHead(1.66f,24);XRHand(RHand,v.pull.position-pilot.floor,flat);
+        yield return new WaitForSecondsRealtime(.132f);Grip(RHand,true);
+        yield return new WaitForSecondsRealtime(.12f);
+        XRHand(RHand,v.pull.position-pilot.floor-v.root.forward*(v.pullLength+.023f),flat);
+        yield return new WaitForSecondsRealtime(.163f);
+        Check(gun.manual>=.955f,"Touch charging handle reaches stop");
+        yield return Stereo("charge");
+        Grip(RHand,false);yield return new WaitForSecondsRealtime(.166f);
+        Check(gun.loaded==retained-1&&gun.chamber,"automatic cycle ejects one live round");
+        XRHand(RHand,new Vector3(.223f,1.184f,.29f),Quaternion.identity);
+        XRHand(LHand,gun.hip-pilot.floor,Quaternion.Euler(63,0,0));
+        yield return new WaitForSecondsRealtime(.19f);Grip(LHand,false);
+        yield return new WaitForSecondsRealtime(.15f);
+        Check(gun.atBelt,"stow carbine");XRHead(1.68f);
+        XRHand(LHand,new Vector3(-.21f,1.31f,.321f),Quaternion.identity);
+        yield return new WaitForSecondsRealtime(.18f);
     }
     IEnumerator SelectXR(string key,Vector3 at){
         var pt=menu.PointAt(key);
