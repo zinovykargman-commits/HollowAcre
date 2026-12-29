@@ -4,10 +4,10 @@ using UnityEditor;
 namespace HollowAcre.EditorTools {
 class Import : AssetPostprocessor {
     void OnPreprocessTexture(){
-        if(assetPath.EndsWith("Art/Noise.png")){var noise=(TextureImporter)assetImporter;noise.textureShape=TextureImporterShape.Texture2D;noise.sRGBTexture=false;noise.textureCompression=TextureImporterCompression.Uncompressed;noise.wrapMode=TextureWrapMode.Repeat;return;}if(!assetPath.Contains("HollowAcre/Resources/Surfaces/")) return;
+        if(assetPath.EndsWith("Art/Noise.png")){var noise=(TextureImporter)assetImporter;noise.textureShape=TextureImporterShape.Texture2D;noise.sRGBTexture=false;noise.textureCompression=TextureImporterCompression.Uncompressed;noise.wrapMode=TextureWrapMode.Repeat;return;}bool paper=assetPath.EndsWith("Art/Survey.png")||assetPath.EndsWith("Art/Canopy.png");if(!paper&&!assetPath.Contains("HollowAcre/Resources/Surfaces/")) return;
         var ti=(TextureImporter)assetImporter;
-        ti.sRGBTexture=!assetPath.EndsWith("N.jpg");
-        ti.maxTextureSize=1024;ti.filterMode=FilterMode.Trilinear;ti.mipmapEnabled=true;ti.anisoLevel=3;
+        ti.sRGBTexture=!assetPath.EndsWith("N.jpg")&&!assetPath.EndsWith("Canopy.png");
+        ti.maxTextureSize=paper?2048:1024;ti.filterMode=FilterMode.Trilinear;ti.mipmapEnabled=true;ti.anisoLevel=3;
         ti.wrapMode=TextureWrapMode.Repeat;
         ti.isReadable=false;
         ti.textureCompression=TextureImporterCompression.Compressed;
@@ -15,7 +15,7 @@ class Import : AssetPostprocessor {
             var ps=ti.GetPlatformTextureSettings(platform);
             ps.name=platform;
             ps.format=platform=="Android"?TextureImporterFormat.ASTC_6x6:TextureImporterFormat.DXT5;
-            ps.maxTextureSize=1024;ps.overridden=true;ps.compressionQuality=45;ti.SetPlatformTextureSettings(ps);
+            ps.maxTextureSize=paper?2048:1024;ps.overridden=true;ps.compressionQuality=45;ti.SetPlatformTextureSettings(ps);
         }
     }
     void OnPreprocessAudio(){

@@ -16,7 +16,7 @@ public class Officer {
         sound=audio;
         actor=new Suit(parent);
         root=actor.root;root.name="Officer / Mercer";
-        stand=new Vector3(-.298f,0,-75.18f);
+        stand=new Vector3(-.266f,0,-75.544f);
         audio.command.transform.position=stand+Vector3.up*1.61f;
         transmitter=Glow(actor.head,new Vector3(.063f,-.084f,.169f),Vector2.one*.109f,Amber,.57f);
         var t=actor.core;
@@ -40,11 +40,11 @@ public class Officer {
         float a=speech?.605f+.395f*Mathf.Sin(t*2.19f):0;
         float point=speech?Mathf.Max(0,1-Mathf.Abs(19.27f-t)*.46f):0;
         float warning=speech?Mathf.Max(0,1-Mathf.Abs(37.5f-t)*.61f):0;
-        Vector3 h=stand+Vector3.up*(1.729f+.005f*Mathf.Sin(t*2))+.026f*Vector3.right*Mathf.Sin(t*.68f);
-        var p=new PlayerPose{root=stand,head=h,headRot=Quaternion.Euler(3+4*Mathf.Sin(t*.86f)+level*4,heading,1.4f*Mathf.Sin(t*1.4f)),yaw=177,height=1.729f,
-            left=stand+new Vector3(.297f+.194f*point,1.028f+.208f*a+.17f*warning+.008f*Mathf.Sin(t*2.63f),-.496f+.147f*point),
-            right=stand+new Vector3(-.321f+.128f*warning-.128f*point,1.008f+.095f*a+.316f*warning+.325f*point,-.449f+.126f*warning),
-            leftRot=Quaternion.Euler(36-33*a,197+13*point,-49),rightRot=Quaternion.Euler(32-a*43,171-27*a,48),gunRot=Quaternion.identity};
+        Vector3 h=stand+Vector3.up*(1.723f+.005f*Mathf.Sin(t*2))+.029f*Vector3.right*Mathf.Sin(t*.68f)-Vector3.forward*(.044f+.016f*Mathf.Sin(t*1.04f));
+        var p=new PlayerPose{root=stand,head=h,headRot=Quaternion.Euler(6+3.9f*Mathf.Sin(t*.86f)+level*4,heading,1.4f*Mathf.Sin(t*1.4f)),yaw=168,height=1.729f,
+            left=stand+new Vector3(.288f+.143f*point,1.038f+.208f*a+.17f*warning+.003f*Mathf.Sin(t*2.63f),-.482f+.133f*point),
+            right=stand+new Vector3(-.187f+.086f*warning-.128f*point,1.19f+.079f*a+.231f*warning+.231f*point,-.217f+.097f*warning-.187f*point),
+            leftRot=Quaternion.Euler(36-33*a,197+13*point,-49),rightRot=Quaternion.Euler(28-a*43,133-27*a,68),gunRot=Quaternion.identity};
         actor.Fit(p,dt,level);
         transmitter.localScale=Vector3.one*(.028f+.158f*level);Face(transmitter,eye);
     }

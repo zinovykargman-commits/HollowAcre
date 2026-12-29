@@ -1,6 +1,6 @@
 Shader "Acre/Field"
 {
- Properties { _Style ("Style",Float)=0 _Tint("Tint", Color)=(1,1,1,1) _Glow ("Glow",Float)=1 }
+ Properties { _Contact ("Soft shadow",2D)="white" {}  _Style ("Style",Float)=0 _Tint("Tint", Color)=(1,1,1,1) _Glow ("Glow",Float)=1 }
  SubShader {
  Tags { "RenderType"="Opaque" "Queue"="Geometry" }
  Pass {
@@ -14,6 +14,8 @@ Shader "Acre/Field"
  UNITY_DECLARE_TEX2DARRAY(_GroundAlbedo);
  UNITY_DECLARE_TEX2DARRAY(_GroundNormal);
  sampler2D _Tissue;
+ sampler2D _Contact;
+ sampler2D _Print;
  sampler2D _Occluders;
  sampler2D _Footprint;
  float4 _EyeLamp, _LampAxis, _LampRight, _ShotPosition, _Emergency;
@@ -21,13 +23,13 @@ Shader "Acre/Field"
  float4 _Haze,_SunDir;
  half _Style,_Glow;half4 _Tint;
  struct app {
-   float4 pos:POSITION; half3 normal:NORMAL;float4 uv:TEXCOORD0;float4 irradiance:TEXCOORD1;half4 color:COLOR;
+   float4 pos:POSITION; half3 normal:NORMAL;float4 uv:TEXCOORD0;float4 irradiance:TEXCOORD1;float2 chart:TEXCOORD2;half4 color:COLOR;
    UNITY_VERTEX_INPUT_INSTANCE_ID
  };
  struct pix {
    float4 pos:SV_POSITION;
    float3 world:TEXCOORD0;half3 nor:TEXCOORD1;float3 tex:TEXCOORD2;
-   half4 col:COLOR;half4 light:TEXCOORD3;
+   half4 col:COLOR;half4 light:TEXCOORD3;float2 mapUV:TEXCOORD4;
    UNITY_VERTEX_OUTPUT_STEREO
  };
  half3 spot(float4 from, float4 axis, float3 p){
@@ -41,7 +43,7 @@ Shader "Acre/Field"
    o.pos=UnityObjectToClipPos(v.pos);
    o.world=mul(unity_ObjectToWorld,v.pos).xyz;
    o.nor=UnityObjectToWorldNormal(v.normal);
-   o.tex=v.uv.xyz;
+   o.tex=v.uv.xyz;o.mapUV=v.chart;
    o.col=half4(GammaToLinearSpace(v.color.rgb)*_Tint.rgb,v.color.a);
    float3 p=o.world;
    #ifdef ACRE_TERRAIN
@@ -49,8 +51,16 @@ Shader "Acre/Field"
    #else
      half indoor=step(p.z,-60.0);
      half edge=saturate(max(abs(p.x),abs(p.z+77)*.9)*.15);
-     half3 hangar=lerp(half3(.70,.82,.86),half3(.28,.36,.4),edge);
+     half3 hangar=lerp(half3(.53,.49,.407),half3(.16,.171,.164),edge);
      half3 yard=half3(.065,.09,.12)+half3(.218,.126,.045)*saturate(1-abs(p.x)*.08)*saturate(1-abs(p.z-13)*.14);
+     // The officer and rack weapons stand under one bank. Use its real
+     // position on moving meshes so their orientation matters.
+     float3 unit=float3(-.31,2.81,-76.4)-p;
+     half upFace=saturate(dot(normalize(unit),o.nor));
+     half pool=1./(1.+.53*dot(unit,unit));
+     hangar*=.42+.59*saturate(o.nor.y*.53+.5);
+     hangar+=half3(1.82,1.62,1.16)*pool*upFace;
+     hangar+=half3(.128,.202,.248)*saturate(o.nor.z)*saturate((p.z+79)*.28);
      o.light=half4(lerp(yard,hangar,indoor),1-indoor);
    #endif
    [branch] if (_RemoteLamp0.w>0)o.light.rgb+=spot(_RemoteLamp0,_RemoteDir0,p);
@@ -71,7 +81,31 @@ Shader "Acre/Field"
    half skin=0;
    half ground=1;
    #ifdef ACRE_TERRAIN
-    [branch]if(i.tex.z>-.5){
+    half lightMask=tex2D(_Contact,i.mapUV).r;
+    [branch]if(i.tex.z< -2.5){
+      // Translucent wired glass. Fogged figures in the next room sit on a
+      // separate, parallax-correct depth plane behind the fixed lattice.
+      float2 glass=w.xy;
+      half2 grit=tex2D(_Tissue,glass*half2(.81,.236)).gb;
+      float2 room=glass-.81*V.xy/max(.38,-V.z)+(grit.x-.5)*.064;
+      half2 phase=abs(frac(float2(glass.x+glass.y,glass.x-glass.y)*12.)-.5);
+      half aa=min(.41,.74*fwidth(glass.x)*12.);
+      half wire=smoothstep(.025-aa,.038+aa,min(phase.x,phase.y));
+      half2 e=(room-float2(-1.87,2.62))*float2(1.05,4.13);
+      half underglow=exp2(-dot(e,e));
+      half rack=smoothstep(.17,.42,abs(frac(room.x*.94)-.5));
+      half shade=smoothstep(1.04,2.81,room.y+.12*grit.y);
+      half3 diff=half3(.026,.038,.038)+half3(.098,.143,.148)*(shade*(.6+.4*rack));
+      diff+=half3(.33,.386,.341)*underglow;
+      diff*=.53+.69*grit.x+.26*grit.y;
+      diff*=.66+.34*wire;
+      diff*=.62+.38*saturate((w.y-1.02)*2.48);
+      diff+=half3(.028,.029,.022)*pow(1.-saturate(dot(V,n)),2.);
+      albedo=diff*albedo;
+      luminous=1;
+    }else if(i.tex.z< -1.5){
+      albedo*=tex2D(_Print,i.tex.xy).rgb*(.77+.46*tex2D(_Tissue,w.xy*.66+w.z*.17).r)*(1.-.36*saturate(n.y));
+    }else if(i.tex.z>-.5){
       half3 base=UNITY_SAMPLE_TEX2DARRAY(_GroundAlbedo,i.tex).rgb;
       half3 nm=UNITY_SAMPLE_TEX2DARRAY(_GroundNormal,i.tex).xyz*2-1;
       [branch] if(w.y<.195 && w.z> -31.5 && w.z<31.5 && abs(w.x)<31.5){
@@ -85,12 +119,32 @@ Shader "Acre/Field"
       half3 ax=abs(n.y)>.7?half3(1,0,0):normalize(cross(half3(0,1,0),n));
       half3 ay=cross(n,ax);
       n=normalize(n+(nm.x*ax+nm.y*ay)*.65);
-      albedo*=base*1.72;
+      albedo*=base*1.85;
+      // Broken patina and tide marks on exposed faces. Keep all dirt surface-locked.
+      half2 stainUV=half2(w.x*.189+w.z*.121,w.y*.31+w.z*.07);
+      half2 age=tex2D(_Tissue,stainUV).gb;
+      half lower=saturate(1.06-w.y*1.04+1.38*(age.x-.49))*(1-abs(i.nor.y));
+      albedo*= (0.77+age.y*.43)*(1.-lower*half3(.49,.52,.56));
+      if (i.tex.z>9.5 && i.tex.z<10.5){
+          half rust=smoothstep(.56,.81,age.y*.515+base.r*.518+.18*lower);
+          albedo=lerp(albedo*half3(1.27,1.04,.87),half3(.049,.032,.016)*(.53+age.x),rust*.58);
+      }
       rough=clamp(rough*(.88+base.g*.23),.115,.96);
       if (i.tex.z>4.5 && i.tex.z<7.5) {
-         half a=tex2D(_Tissue,w.xz*.057).g;
+         half a=tex2D(_Tissue,w.xz*.057).g*.75+tex2D(_Tissue,w.xz*.214).b*.25;
          albedo*=.36+a*1.12;
-         rough=lerp(rough,.19,saturate((.44-a)*7));
+         half mud=saturate((.43-a)*8.);
+         if (i.tex.z>6.5 && i.tex.z<7.5 && w.z<14.5 && abs(w.x)<3.){
+            // Ruts bend up the lane. The water catches the sky between broken edges.
+            float track=w.x+.38*sin(w.z*.29)+.13*sin(w.z*1.06)+.36;
+            half s=abs(abs(track)-.93)+(age.y-.5)*.19;
+            half trackMask=1-smoothstep(.138,.314,s);
+            half groove=saturate(2.5*sin(28*w.z+17*s));
+            albedo*=1.-trackMask*(.42+.2*groove);
+            mud=max(mud,trackMask*saturate((.56-a)*6.));
+         }
+         rough=lerp(rough,.14,mud);
+         n=normalize(lerp(n,i.nor,mud*.72));
       }
     }
    #else
@@ -120,16 +174,20 @@ Shader "Acre/Field"
    half blocker=tex2D(_Occluders,float2(.5+u*.56,.5)).r;
    half occlusion=lerp(.035,1,smoothstep(-.42,.16,blocker*40.-sqrt(ls)));
    half cone=(spill*.328+core*.971+.048*f)*_EyeLamp.w*occlusion;
-   half lamp=cone*4.7/(1+ls*.047);
+   half lamp=cone*4.25/(1+ls*.047);
    half ldiff=saturate(dot(-L,n)*.82+.18);
    half front=lerp(ldiff,saturate(ldiff*.817+.183),skin);
    half hemi=saturate(.55+.45*n.y);
    half3 amb=i.light.rgb*(.57+.62*hemi);
    half moon=saturate(dot(n,_SunDir.xyz));
-   amb+=half3(.079,.122,.189)*moon*i.light.w;
+   amb+=half3(.105,.131,.156)*moon*i.light.w;
    amb*=lerp(.77,1.0,step(w.z,-60.0));
    amb+=(_Emergency.x*half3(.29,.42,.54))*i.light.w*hemi;
    amb*=1-.843*_Emergency.y;
+   #ifdef ACRE_TERRAIN
+     amb*=lightMask;
+     ground*=.36+.64*lightMask;
+   #endif
    half3 illum=amb*ground+half3(.98,.955,.865)*lamp*front*(.71+.29*ground);
    float3 fire=w-_ShotPosition.xyz;
    half flash=_ShotPosition.w/(.1+dot(fire,fire));
@@ -140,7 +198,7 @@ Shader "Acre/Field"
    half refl=saturate(dot(reflect(-V,n),_SunDir.xyz));
    half gloss=1-rough;
    half wet=pow(saturate(dot(reflect(L,n),V)),lerp(11.0,104.0,gloss));
-   col+=half3(.70,.85,1)*(gloss*(rim*rim*(.051+moon*.12)+pow(refl,26.)*.31*i.light.w)+moon*.015)*(.38+.62*i.light.w)*ground*(1.-.62*_Emergency.y);
+   col+=half3(.80,.9,1)*(gloss*(rim*rim*(.051+moon*.12)+pow(refl,26.)*.31*i.light.w)+moon*.015)*(.38+.62*i.light.w)*ground*(1.-.62*_Emergency.y);
    col+=half3(1,.96,.84)*lamp*(.012+gloss*.105)*wet*front;
    col+=half3(.04,.006,.002)*skin*lamp*rim*front;
    #ifndef ACRE_TERRAIN
@@ -154,16 +212,33 @@ Shader "Acre/Field"
      half metal=kit*gloss*gloss;
      half softbox=panel*saturate(1.21-abs(r.x));
      half3 skyLight=half3(.182,.264,.338)*backdrop;
-     half3 sheen=lerp(skyLight*.353,skyLight+softbox*half3(.368,.53,.613)+side*half3(.144,.064,.019),station);
-     col+=sheen*(.397+.81*rim)*metal;
-     col+=kit*half3(.011,.017,.023)*saturate(n.y+.22)*station;
-     col+=half3(.017,.028,.041)*rim*kit*(.28+.72*station);
+     half3 sheen=lerp(skyLight*.353,skyLight*.71+softbox*half3(.433,.445,.413)+side*half3(.144,.064,.019),station);
+     col+=sheen*(.226+.66*rim)*metal;
+     col+=kit*half3(.003,.005,.007)*saturate(n.y+.22)*station;
+     col+=half3(.009,.015,.022)*rim*kit*(.28+.72*station);
      col+=half3(.042,.021,.012)*kit*station*saturate(n.x*.89+.03)*saturate(rim*1.7+.12);
      col+=half3(.075,.052,.037)*wet*skin*front*lamp*gloss;
    #endif
+   #ifdef ACRE_TERRAIN
+    // Broken sky and isolated lamps reflected in shallow water.
+    if(i.tex.z>4.5 && i.tex.z<7.5 && w.y<.09 && rough<.47){
+        half3 reflected=reflect(-V,n);
+        half fresnel=(.004+.042*rim*rim)*saturate((.45-rough)*3.5)*ground;
+        half glare=pow(saturate(dot(reflected,normalize(float3(-.4,4.,13.)-w))),70.);
+        col+=(half3(.647,.777,.867)*(.34+.6*saturate(reflected.y*3))+half3(5.1,3.14,1.57)*glare)*fresnel*(1.-.92*_Emergency.y);
+    }
+   #endif
    col=lerp(col,albedo*_Glow*(1.15+_Emergency.x*.1),luminous);
    float fog=(1-exp2(-max(0.,dist-2.)*_Haze.w*(1.39-.52*saturate(w.y*.31))));
-   fog*=w.z<-60?.22:1;
+   fog*=w.z<-60?.078:1;
+   fog=saturate(fog*(.67+.48*smoothstep(12.,44.,dist)));
+   // Shallow ground mist sinks into the hollows outside. The small height
+   // integral fades at doors instead of filling lit rooms with grey air.
+   [branch] if(w.z>-55. && i.light.w>.4 && dist>5.){
+      half mist=tex2D(_Tissue,(w.xz+_WorldSpaceCameraPos.xz)*.027+float2(.003,-.0015)*_Time.y).g;
+      half shallow=saturate((1.75-w.y)*.61+mist-.53);
+      fog+=shallow*saturate((dist-5.)*.051)*(.103+.524*mist*mist);
+   }
    col=lerp(col,_Haze.rgb*(.87+.23*max(0,n.y))*(1-.82*_Emergency.y),saturate(fog));
    #ifdef ACRE_TERRAIN
     col*=1-.89*luminous*_Emergency.y;

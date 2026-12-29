@@ -318,7 +318,7 @@ public partial class Operation {
             help="RIGHT GRIP   /   "+GunView.Names[chosen+1];
             if(pilot.r.pinch){
                 gun.Equip(chosen+1);if(net.Connected)net.SetReady(false);
-                ui.Show("Equipped   /   "+GunView.Names[chosen+1]);
+                ui.Show(chosen==0?"Kestrel A9 equipped":"Harrier C4 equipped",1.52f);
             }
         }
         if(gun.weapon>0&&p.root.z< -77.11f&&(p.headRot*Vector3.forward).z<-.711f){

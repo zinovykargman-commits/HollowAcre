@@ -8,7 +8,7 @@ using static HollowAcre.Letter;
 namespace HollowAcre {
 public enum Page { Hidden, Hub, Squad, Join, Gear, Manual, Fit, About, Field, End, Abort }
 public class Panel {
-    const string Paper="e9e8d6",Teal="94e3d0",Pale="bfd0c9",Fade="8ca6a2",Orange="f5ad5c",Charcoal="101c20",Smog="22373a";
+    const string Paper="e9e8d6",Teal="bdc9ae",Pale="ceceba",Fade="a7aa9a",Orange="dbba80",Charcoal="151711",Smog="32362e";
     sealed class Target {
         public string key;public Vector2 pos,size;public Transform t;
         public Renderer surface;public TextMesh label;
@@ -34,7 +34,7 @@ public class Panel {
     float z;
     public Panel(Transform t,Pilot p,Sidearm arms,CoopClient client,ReleaseCheck service,Soundscape s){
         holder=Node("Field terminal",t);pilot=p;kit=arms;net=client;updates=service;audio=s;
-        ray=Solid(holder,"Beam",Vector3.zero,Vector3.one,"84e0cf",1.1f);
+        ray=Solid(holder,"Beam",Vector3.zero,Vector3.one,"d3caa1",1.1f);
         cursor=Solid(holder,"Cursor",Vector3.zero,Vector3.one*.014f,Paper,1.1f,PrimitiveType.Sphere);
         Glass(ray,84);Glass(cursor,85);holder.gameObject.SetActive(false);
         callsign=PlayerPrefs.GetString("ha-id","");
@@ -71,7 +71,7 @@ public class Panel {
         b.label=T(x,y+.002f,label,Mathf.Min(size,w*1.345f/Mathf.Max(1,label.Length)),major?Charcoal:Paper,true,TextAnchor.MiddleCenter);
         buttons.Add(b);return b;
     }
-    void Rule(float y)=>Rect(0,y,1.51f,.0023f,"405855",-.006f);
+    void Rule(float y)=>Rect(0,y,1.51f,.0023f,"565747",-.006f);
     void Header(string marker,string title) {
         T(-.76f,.418f,"HOLLOW ACRE   /   "+marker,.022f,Teal,false);
         T(.758f,.418f,"SCP-3199    |    "+(net.Connected?"UNIT 0"+(net.LocalId+1):"LOCAL"),.021f,Fade,false,TextAnchor.MiddleRight);
@@ -107,20 +107,20 @@ public class Panel {
         buttons.Clear();lit=null;
         status=help=null;
         face=Node("Page "+page,holder);
-        Rect(0,0,1.648f,1.021f,"526766",.022f,.036f);
-        Rect(0,0,1.634f,1.009f,"0b1418",.008f,.015f);
-        Rect(-.807f,.051f,.008f,.886f,"344547",-.003f);
+        Rect(0,0,1.648f,1.021f,"696756",.022f,.036f);
+        Rect(0,0,1.634f,1.009f,"121511",.008f,.015f);
+        Rect(-.807f,.051f,.008f,.886f,"424333",-.003f);
         Rect(-.807f,.411f,.008f,.163f,Orange,-.008f);
         Rect(.807f,-.431f,.008f,.108f,Teal,-.004f);
         switch(page){
         case Page.Hub:
-            T(-.751f,.399f,"MOBILE TASK FORCE    /    RECOVERY    09",.0218f,Teal,false);
+            T(-.751f,.399f,"MOBILE TASK FORCE     RECOVERY 09",.0218f,Teal,false);
             T(.749f,.399f,"NIGHT  01     +     V"+Application.version,.02f,Fade,false,TextAnchor.MiddleRight);
             Rule(.352f);
             Crest(-.589f,.135f,.311f);
             T(-.342f,.209f,"HOLLOW ACRE",.114f);
             T(-.33f,.092f,"SCP-3199    /    HUMANS, REFUTED",.026f,Orange,false);
-            T(-.735f,-.074f,"Three nests. One adult. Bring the whole squad home.",.0237f,Pale,false);
+            T(-.735f,-.074f,"Freeze the nests and capture the adult at the cattle pen.",.0237f,Pale,false);
             Add("solo","PLAY SOLO",-.496f,-.194f,.493f,.123f,true,.046f);
             Add("join","JOIN A SQUAD",.037f,-.194f,.528f,.123f,false,.043f);
             Add("fit","BODY FIT",.539f,-.194f,.42f,.123f,false,.042f);
@@ -163,8 +163,8 @@ public class Panel {
         case Page.Gear:
             Header("EQUIPMENT","CHOOSE YOUR WEAPON");
             T(-.745f,.173f,"Both kits include three spare magazines.",.024f,Pale,false);
-            Rect(-.383f,-.046f,.72f,.321f,"17272a",-.004f);
-            Rect(.383f,-.046f,.72f,.321f,"17272a",-.004f);
+            Rect(-.383f,-.046f,.72f,.321f,"22251f",-.004f);
+            Rect(.383f,-.046f,.72f,.321f,"22251f",-.004f);
             for(int i=0;i<2;i++){
                 float left=i==0?-.693f:.071f;
                 var eq=kit.weapon==i+1;

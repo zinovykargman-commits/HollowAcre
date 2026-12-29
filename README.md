@@ -34,6 +34,8 @@ The PC hosts the room, forwards gameplay traffic and retains the latest mission 
 
 ## The assignment
 
+![The armory with both weapons at the issue counter](Guide/station.jpg)
+
 Officer Mercer gives a voiced, subtitled briefing. Freeze the pump house, hatchery and barn nests. Hold the cryo controls until their indicators turn blue. Freeze loose eggs before they hatch. Bullets can stagger the adult. To contain it, activate the lure, keep the squad outside the pen, then close the gate with the adult inside. Bring every surviving operator back to the truck.
 
 The leader can switch **Standard** to **Blackout** before deployment. In Blackout, the farm loses most of its lighting, hatchlings arrive sooner and the generator can run only one cryo unit at a time. Work the same switch together while someone watches the door.
@@ -63,7 +65,7 @@ There are three spare magazines on the vest. Return a partially used one to an e
 
 ## Updates and status
 
-**v1.0.1** improves helmet prompt contrast and the Windows installer’s GitHub connection on older .NET configurations. The server protocol is unchanged. If you have the first USB utility, use the matching installer from the [latest release](https://github.com/zinovykargman-commits/HollowAcre/releases/latest).
+**v1.1.0** rebuilds the armory around a workbench and a marked survey map. The farm has new landmarks, weathered buildings and baked lighting. Look for the tractor by the pump house and the bare elm near the hatchery. Read each cryo unit’s status on the machine itself. The PC server is unchanged.
 
 Open **Updates → Check / Download** in the game. The first press checks this repository's latest stable version. A second press on a new release opens the signed APK link in the Quest browser. Horizon OS controls installation. If the browser only downloads the file, use the USB route with the matching installer. Keep all players on the same version.
 

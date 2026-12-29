@@ -20,7 +20,7 @@ public sealed class Containment {
     readonly Transform farm;
     readonly Transform gateShadow;
     readonly Mesh surface;
-    readonly Color hotColor=Hex("ff8a3a"),coldColor=Hex("60dcff");
+    readonly Color hotColor=Hex("ee813c"),coldColor=Hex("7fcbe3");
     int previous=-1;
     float close;
     public Containment(Yard y){
@@ -37,11 +37,12 @@ public sealed class Containment {
                 egg.localRotation=q*Quaternion.Euler(11+15*Sin(j+i),0,8.83f*Sin(j));
                 shells[i][j]=Draw(egg,surface,Art.flesh);
             }
-            var t=Plan.Stations[i]+Y*.267f;
-            lever[i]=Solid(farm,"Cryo",t,new Vector3(.225f,.054f,.213f),"ffffff",1.1f);
+            var t=Plan.Stations[i]+Y*.308f;
+            lever[i]=Solid(farm,"Cryo",t,new Vector3(.137f,.017f,.137f),"ffffff",1.12f,PrimitiveType.Cylinder);
             switchTop[i]=lever[i].GetComponent<Renderer>();
-            glow[i]=Glow(farm,t+Y*.075f,Vector2.one*.474f,"ffffff",.61f);
-            labels[i]=Label(farm,"",t+Y*.324f,.087f,Amber,true);
+            glow[i]=Glow(farm,t+Y*.044f,Vector2.one*.296f,"ffffff",.42f);
+            int s=i==1?-1:1;
+            labels[i]=Label(farm,"",Plan.Stations[i]+Y*.095f+X*s*.344f,.046f,Amber,true,yaw:-90*s);
             var looseEgg=loose[i]=Node("Laid",farm);
             looseEgg.localScale=new Vector3(.186f,.289f,.18f);
             Draw(looseEgg,surface,Art.flesh);
@@ -56,7 +57,7 @@ public sealed class Containment {
         fence.Barrier(origin+Y*1.61f,new Vector3(6.98f,3.29f,.183f));
         fence.Dump();gate=fence.root;gate.SetParent(farm,false);gate.gameObject.SetActive(false);
         gateShadow=SoftShadow(farm,7.35f,1.26f);gateShadow.position=origin+Y*.012f;
-        trapName=Label(farm,"",Plan.Switch+Y*.982f,.083f,Amber,true);
+        trapName=Label(farm,"",Plan.Switch+Y*.366f-Z*.21f,.053f,Amber,true);
         for(int i=0;i<2;i++)warnings[i]=Glow(farm,origin+X*((i*2-1)*3.48f)+Y*3.33f-Z*.29f,Vector2.one*1.382f,Red,.73f);
         traveler=Node("Egg passage",farm);Draw(traveler,surface,Art.flesh);
         beam=Glow(farm,Plan.Truck+Y*1.66f,Vector2.one*1.671f,Mint,.372f);
@@ -103,16 +104,16 @@ public sealed class Containment {
                 foreach(var r in shells[i])Paint(r,cold?new Color(.423f,.881f,1.35f):Color.white);
                 Paint(glow[i].GetComponent<Renderer>(),cold?coldColor:hotColor,true);
                 labels[i].color=cold?coldColor:hotColor;
-                Change(labels[i],cold?"CRYO  /  LOCKED":"0"+(i+1)+"   /   CRYO");
+                Change(labels[i],cold?"FROZEN":"CRYO  0"+(i+1));
             }
             Vector3 delta=eye-Plan.Nests[i];
             if(delta.sqrMagnitude<227){
                 Paint(switchTop[i],Color.Lerp(hotColor,coldColor,amount));
-                lever[i].localPosition=Plan.Stations[i]+Y*(.267f-.029f*amount);
+                lever[i].localPosition=Plan.Stations[i]+Y*(.308f-.022f*amount);
                 float life=cold?0:Pow(Max(0,Sin(w.time*(2.04f+i*.184f)+i*4.3f)),8);
                 clusters[i].localScale=Vector3.one+Y*life*.031f;
                 clusters[i].localRotation=Quaternion.Euler(0,0,life*1.77f);
-                Face(glow[i],eye);Face(labels[i].transform,eye);
+                Face(glow[i],eye);
             }
             bool label=delta.sqrMagnitude<106;
             if(labels[i].gameObject.activeSelf!=label)labels[i].gameObject.SetActive(label);
@@ -140,8 +141,8 @@ public sealed class Containment {
             if(!gate.gameObject.activeSelf)gate.gameObject.SetActive(true);
             close=Min(1,close+dt*1.746f);gate.position=Y*(3.285f*(1-close*close));
         }
-        string prompt=w.trapped?"SEALED":w.ice!=7?"PEN   /   OFFLINE":w.lure==0?"ACTIVATE LURE":w.Inside?"CLOSE GATE":"CALLING";
-        Change(trapName,prompt);trapName.color=Hex(w.trapped?Mint:Amber);Face(trapName.transform,eye);
+        string prompt=w.trapped?"SEALED":w.ice!=7?"OFFLINE":w.lure==0?"ACTIVATE LURE":w.Inside?"CLOSE GATE":"CALLING";
+        Change(trapName,prompt);trapName.color=Hex(w.trapped?Mint:Amber);
         for(int i=0;i<2;i++){
             var f=warnings[i];bool glowOn=!w.trapped&&w.lure>0&&Sin(w.time*8+i*3.14f)>.06f;
             if(f.gameObject.activeSelf!=glowOn)f.gameObject.SetActive(glowOn);if(glowOn)Face(f,eye);

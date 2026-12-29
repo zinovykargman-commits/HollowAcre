@@ -35,9 +35,11 @@ public class Range {
                 y.Box(new Vector3(x,a.y+.334f,Depth),new Vector3(.071f,.072f,.077f),"726c59",10);
             }
         }
-        Sign(y.root,c+Z*.411f+Y*2.78f,180,4.15f,.298f,"PRACTICE    /    PERSONAL SCORE",Mint);
-        y.Box(c+Z*.343f+Y*.628f,new Vector3(3.71f,.316f,.1f),"0d2526",rough:1.12f);
-        Label(y.root,"X    /    RESET  +  REFILL",c+Z*.413f+Y*.179f,.075f,Amber,true,yaw:180);
+        y.Box(c+Z*.377f+Y*2.79f,new Vector3(2.53f,.225f,.043f),"5f5d49",10);
+        Label(y.root,"PRACTICE RANGE",c+Z*.413f+Y*2.793f,.121f,"b7af8c",true,yaw:180);
+        for(int j=-1;j<=1;j+=2)y.Box(c+Z*.412f+Y*2.777f+X*(j*1.166f),new Vector3(.03f,.038f,.022f),"85826f",10);
+        y.Box(c+Z*.343f+Y*.628f,new Vector3(3.71f,.316f,.1f),"141710",rough:1.12f);
+        Label(y.root,"X      Reset and refill",c+Z*.413f+Y*.179f,.077f,"dfc391",true,yaw:180);
     }
     public Range(Transform root){
         for(int i=0;i<3;i++){
@@ -51,7 +53,7 @@ public class Range {
             var g=lamps[i]=Glow(t,o+Z*.05f,Vector2.one*.636f,Mint,.97f);
             g.localRotation=Quaternion.Euler(0,180,0);g.gameObject.SetActive(false);
         }
-        panel=Label(root,"",new Vector3(0,.64f,-83.174f),.111f,Mint,true,yaw:180);
+        panel=Label(root,"",new Vector3(0,.64f,-83.174f),.108f,"cdcd95",true,yaw:180);
         Refresh();
     }
     void Refresh()=>Change(panel,"HITS   "+Hits+" / "+Total+"         CENTER   "+Centers);

@@ -32,16 +32,16 @@ public sealed class Readout {
     };
     public Readout(Transform holder){
         frame=Node("Helmet projection",holder);
-        top=Label(frame,"",new Vector3(0,.367f,0),.029f,Mint,true);
-        message=Label(frame,"",new Vector3(0,-.223f,0),.03f,White,true);
-        bottom=Label(frame,"",new Vector3(0,-.287f,0),.019f,Amber,false);
-        instructions=Label(frame,"",new Vector3(0,-.429f,0),.0187f,"dce9e4",false);
+        top=Label(frame,"",new Vector3(0,.529f,0),.025f,"e5e4cf",true);
+        message=Label(frame,"",new Vector3(0,.345f,0),.026f,White,true);
+        bottom=Label(frame,"",new Vector3(0,-.319f,0),.019f,"e4c690",false);
+        instructions=Label(frame,"",new Vector3(0,-.473f,0),.019f,"e4e3d3",false);
         card=Node("Brief",frame,new Vector3(0,-.285f,0));
-        Solid(card,"Shade",new Vector3(0,0,.014f),new Vector3(1.127f,.173f,.005f),"091218",1.1f);
+        Solid(card,"Shade",new Vector3(0,0,.014f),new Vector3(1.127f,.173f,.005f),"11120f",1.1f);
         Solid(card,"Tag",new Vector3(-.562f,0,.001f),new Vector3(.007f,.17f,.005f),Amber,1.1f);
         caption=Label(card,"",new Vector3(0,-.012f,-.005f),.023f,White,false);
-        heading=Label(card,"OFFICER MERCER     /     FIELD BRIEFING",new Vector3(-.519f,.061f,-.005f),.0148f,Amber,false,TextAnchor.MiddleLeft);
-        signal=Node("Task bar",frame,new Vector3(0,-.337f,0));
+        heading=Label(card,"OFFICER MERCER",new Vector3(-.519f,.061f,-.005f),.0148f,Amber,false,TextAnchor.MiddleLeft);
+        signal=Node("Task bar",frame,new Vector3(0,.285f,0));
         Solid(signal,"Scale",Vector3.zero,new Vector3(.345f,.013f,.007f),"374443",1.1f);
         bar=Solid(signal,"Fill",new Vector3(0,0,-.006f),new Vector3(.343f,.012f,.006f),White,1.1f);
         barSkin=bar.GetComponent<Renderer>();
@@ -145,7 +145,7 @@ public sealed class Readout {
             if(hold>0)l=text;
             m=help;
             b=gun.stepHint;
-            if((p.headRot*Z).y>-.675f)footer=gun.weapon==0?"Y   /   MISSION PANEL       +       GRIP A WEAPON AT THE BENCH":"Y   /   MISSION PANEL";
+            if((p.headRot*Z).y>-.675f)footer=gun.weapon==0?"Y   Mission panel       Grip a weapon at the bench":"Y   Mission panel";
         } else {
             if(host&&PlayerPrefs.GetInt("ha-briefed",0)>0)footer="HOLD X   /   SKIP BRIEFING";
             if(!host&&online)footer="SQUAD CHANNEL   /   "+operatorName;

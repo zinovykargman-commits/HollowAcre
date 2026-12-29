@@ -7,22 +7,22 @@ public static partial class Site {
     const string Wood="b6a183",Iron="847e73",Creosote="8b735e",Tin="989d94",Roof="596967";
     public static Yard Farm() {
         var y=new Yard("02 / Hollow Acre");
-        y.Light(P(-.4f,4.1f,13.19f),"ff9c4d",13,12);
+        y.Light(P(-.4f,4.1f,13.19f),"f4c587",11.7f,12);
         y.Light(P(-1.7f,2.8f,-18.88f),"ef4428",5.5f,6);
-        y.Light(P(0,2.4f,-19.5f),"b8dcdf",2.87f,5.9f);
+        y.Light(P(0,2.4f,-19.5f),"d2d5c9",2.53f,5.9f);
         y.Light(P(4.18f,1.92f,2.4f),"ff7437",3,4.35f);
-        y.Light(P(-11.94f,3,-2.41f),"ffc578",8.2f,8.5f);
-        y.Light(P(12,3,-2.11f),"9effef",6.6f,7.5f);
-        y.Light(P(-17.9f,3.05f,2),"7fb4be",5.6f,6);
-        y.Light(P(-20.6f,3,-6.33f),"fea863",6.7f,7.1f);
-        y.Light(P(17.4f,2.74f,-6.38f),"ff9353",6.74f,6.7f);
+        y.Light(P(-11.94f,3,-2.41f),"e4c085",9.15f,8.5f);
+        y.Light(P(12,3,-2.11f),"d2d6be",4.84f,7.5f);
+        y.Light(P(-17.9f,3.05f,2),"c0cbbd",6.83f,6.7f);
+        y.Light(P(-20.6f,3,-6.33f),"ddb488",5.9f,7.1f);
+        y.Light(P(17.4f,2.74f,-6.38f),"edc293",7.44f,7.1f);
         y.Light(P(19.3f,2.7f,2.63f),"aec9b6",4.25f,6.1f);
-        y.Light(P(-3.8f,4.2f,20.41f),"ffd690",6.2f,8.3f);
-        y.Light(P(4.15f,3.4f,23.97f),"ea6d42",5.4f,6.2f);
-        y.Light(P(-7.6f,5.4f,-12.4f),"ffbf76",8.7f,10);
-        y.Light(P(10.3f,5.42f,7.9f),"bfded1",6,9.25f);
+        y.Light(P(-3.8f,4.2f,20.41f),"efcc9a",7.7f,9.1f);
+        y.Light(P(4.15f,3.4f,23.97f),"c48b6a",4.86f,6.8f);
+        y.Light(P(-7.6f,5.4f,-12.4f),"f3ce96",13.42f,10.2f);
+        y.Light(P(10.3f,5.42f,7.9f),"c3cdca",5.1f,9.25f);
         for(int i=0;i<3;i++)y.Light(Plan.Stations[i]+Y*.37f,"ff7241",2.36f,3.85f);
-        for(int i=0;i<4;i++)y.Light(Plan.Ammo[i]+Y*.24f,"73ffd4",.84f,2.28f);
+        for(int i=0;i<4;i++)y.Light(Plan.Ammo[i]+Y*.24f,"b3c99c",.73f,2.28f);
         // Small, independently culled ground patches
         for(int i=-4;i<=4;i++)for(int j=-4;j<=4;j++){
             int t=Mathf.Abs(i)+Mathf.Abs(j)>3?14:5;
@@ -39,15 +39,18 @@ public static partial class Site {
         }
         Barn(y); Outbuilding(y,-1); Outbuilding(y,1);
         Power(y); Pen(y); Perimeter(y); Truck(y); Wild(y);
+        // Keep the dressing deterministic across mobile foliage densities.
+        y.rng=new System.Random(947622);
+        FarmTraces(y);
         for(int i=0;i<Plan.Nests.Length;i++)Nest(y,i);
         for(int i=0;i<Plan.Ammo.Length;i++){
             var p=Flat(Plan.Ammo[i]);
             Crate(y,p,1.17f,.61f,.78f,"565f4d");
             Crate(y,p+.618f*Y,.911f,.328f,.614f,"707354");
-            y.Box(p+Y*.961f,P(.42f,.026f,.096f),Mint,rough:1.1f);
-            var a=Sign(y.root,p+Y*1.107f,0,.84f,.178f,"+   RESUPPLY",Mint);
-            a.rotation=Quaternion.LookRotation((p-(i==2?P(0,0,18):Vector3.zero)).normalized);
-            if(i==3)a.rotation=Quaternion.LookRotation(-X);
+            y.Box(p+Y*.961f,P(.29f,.026f,.043f),"acc4a0",rough:1.1f);
+            float yaw=Quaternion.LookRotation((p-(i==2?P(0,0,18):Vector3.zero)).normalized).eulerAngles.y;
+            if(i==3)yaw=-90;
+            FarmPlate(y,p+Y*1.032f,yaw,.78f,.166f,"+  RESUPPLY","b7c9a8","3e4941");
         }
         y.Dump();return y;
     }
@@ -56,7 +59,7 @@ public static partial class Site {
         for(int end=0;end<2;end++){
             float z=end==0?14:26.5f;
             for(int s=-1;s<2;s+=2) {
-                y.Box(P(s*5.25f,2.38f,z),P(6.3f,4.76f,.176f),"d48d75",3,true,.273f,turn:1);
+                y.Box(P(s*5.25f,2.38f,z),P(6.3f,4.76f,.176f),"ae705b",3,true,.273f,turn:1);
                 if(end==0)y.Box(P(s*8.4f,2.35f,20.25f),P(.166f,4.7f,12.49f),"a47f72",3,end==0,.3f,turn:1);
                 
             }
@@ -66,7 +69,8 @@ public static partial class Site {
                 float x=i*.34f,u=Mathf.Abs(x);
                 float top=u<5.37f?9.83f-u*.416f:7.595f-(u-5.37f)*.935f;
                 float h=Mathf.Max(.07f,top-4.61f);
-                y.Box(P(x,4.577f+h*.5f,z),P(.344f,h,.162f),i%5==1?"9d6f55":"bf8068",3,false,.357f,turn:1);
+                string c=(i*i+13*i+92)%7==2?"8b5544":(i%5==1?"9b604f":"b76e55");
+                y.Box(P(x,4.577f+h*.5f,z),P(.344f,h,.162f),c,3,false,.357f,turn:1,step:2.7f);
             }
             for(int i=-5;i<=5;i++){
                 float x=i*1.58f;
@@ -94,22 +98,20 @@ public static partial class Site {
             }
             // Doors are open, sliding out of the entry
             var d=P(s*4.24f,2.031f,13.745f);
-            y.Box(d,P(4.05f,4.07f,.18f),"9c826e",2,true,.341f,turn:1);
+            y.Box(d,P(4.05f,4.07f,.18f),s<0?"87644c":"906e53",2,true,.341f,turn:1);
             for(int k=-1;k<2;k+=2){
                 y.Box(d+Y*(k*1.93f)-Z*.119f,P(4.08f,.145f,.105f),Wood,13);
                 y.Box(d+X*(k*1.946f)-Z*.119f,P(.133f,4.04f,.105f),Wood,13);
             }
-            y.Rod(d-P(1.877f,1.835f,.122f),d+P(1.877f,1.835f,-.122f),.149f,Wood,13);
+            y.Rod(d-P(s*1.877f,1.835f,.122f),d+P(s*1.877f,1.835f,-.122f),.149f,Wood,13);
             y.Box(P(s*2.18f,2.177f,13.602f),P(.195f,4.36f,.23f),"8c8a74",10);
         }
         y.Box(P(0,4.16f,13.62f),P(13.58f,.21f,.22f),Iron,10);
         y.Box(P(0,4.65f,13.8f),P(16.88f,.18f,.19f),Wood,13);
-        for(int j=-3;j<=3;j++)y.Box(P(j*.405f,6.71f,13.863f),P(.36f,1.49f,.071f),"241f19",11);
-        for(int k=0;k<6;k++)y.Box(P(0,6.1f+k*.24f,13.77f),P(2.8f,.06f,.13f),Wood,13);
-        Sign(y.root,P(0,5.277f,13.766f),0,3.22f,.729f,"03   /   BARN",Amber,"292725");
-        Lamp(y,P(0,4.016f,13.128f),"ffb464",.315f);
+        WeatheredBarn(y);
+        Lamp(y,P(0,4.016f,13.128f),"ecc183",.315f);
         Lamp(y,P(-3.8f,4.17f,20.41f),"ffd595");
-        Lamp(y,P(4.15f,3.41f,23.97f),"ff804c");
+        Lamp(y,P(4.15f,3.41f,23.97f),"d9a373");
 
         // Three stalls and a hay loft, leaving two loops around the nest
         for(int i=0;i<3;i++){
@@ -143,16 +145,12 @@ public static partial class Site {
         y.Halo(p-Y*.15f,r*6.8f,color,.647f);
     }
     static void Bale(Yard y,Vector3 p,float d) {
-        y.Box(p+Y*(.31f*d),P(d,.616f*d,.74f*d),"e6b762",6,true,.61f);
-        for(int s=-1;s<2;s+=2)y.Box(p+P(s*.279f,.311f,0)*d,P(.026f,.634f,.763f)*d,Black);
-        for(int i=0;i<53;i++){
-            var a=p+P(y.R(-.5f,.5f),.616f,y.R(-.358f,.358f))*d;
-            y.Blade(a,a+X*.018f,a+P(y.R(-.13f,.13f),y.R(.016f,.067f),y.R(-.17f,.17f)),"9e8351");
-        }
+        BaleCollider(y,p,d);
+        LooseStraw(y,p,d);
     }
     static void Outbuilding(Yard y,int s){
         bool left=s<0;Vector3 o=P(s*18.1f,0,-1.91f);
-        string c=left?"b5b0a2":"a4bcc5";int tex=left?8:4;
+        string c=left?"afa390":"bdb7a3";int tex=left?8:4;
         y.Box(o-Y*.089f,P(10.61f,.19f,14.06f),left?"d8d2b9":"bfc3bc",1,false,.275f);
         y.Box(o+Y*1.82f+X*s*5.31f,P(.219f,3.67f,14.12f),c,tex,true,.303f);
         for(int k=-1;k<2;k+=2){
@@ -162,18 +160,21 @@ public static partial class Site {
             y.Box(win,P(.082f,1.34f,2.413f),"232928",10);
             for(int i=0;i<4;i++)for(int j=0;j<2;j++) {
                 var g=win+P(-s*.047f,-.303f+j*.602f,-.885f+i*.589f);
-                y.Box(g,P(.026f,.553f,.528f),(i==2&&j==0||i==3&&j==1)?"212c2b":left?"996e47":"40675e",rough:1.1f);
+                int pane=(i*7+j*3+7+k*2+(left?1:0))%6;
+                string tone=left?(pane==1?"85735a":pane==2?"574836":"302e2a"):
+                    (pane==1?"555b53":pane==5?"4c524d":"1e2424");
+                y.Box(g,P(.026f,.553f,.528f),tone,rough:pane==1||left&&pane==2?1.1f:.42f);
             }
             y.Box(win+P(-s*.139f,-.724f,0),P(.302f,.19f,2.72f),Steel,10);
             y.Box(o+P(-s*5.3f,1.53f,k*1.44f),P(.45f,3.077f,.178f),Tin,10);
-            y.Box(o+P(-s*5.35f,2.235f,k*1.397f),P(.442f,.509f,.021f),Acid);
+            y.Box(o+P(-s*5.35f,2.235f,k*1.397f),P(.442f,.509f,.021f),"a78c61");
             for(int i=0;i<9;i++){
                 float x=i*.615f;
                 float h=(5.52f-x)*.318f;
                 y.Box(o+P(s*(x+.153f),3.567f+h*.5f,7.031f*k),P(.622f,h,.154f),Iron,4);
                 y.Box(o+P(-s*(x+.153f),3.567f+h*.5f,7.031f*k),P(.622f,h,.154f),Iron,4);
             }
-            y.BoxQ(o+P(k*2.863f,4.481f,0),P(6.104f,.197f,14.93f),Quaternion.Euler(0,0,k*-17.6f),Roof,4);
+            y.BoxQ(o+P(k*2.863f,4.481f,0),P(6.104f,.197f,14.93f),Quaternion.Euler(0,0,k*-17.6f),left?"6b574a":"78807b",4);
             y.Box(o+P(k*5.698f,3.531f,0),P(.11f,.208f,14.92f),Steel,10);
             y.Box(o+P(k*5.163f,1.824f,-7.135f),P(.18f,3.762f,.18f),Steel,10);
         }
@@ -187,15 +188,15 @@ public static partial class Site {
             y.Rod(o+P(-s*5.35f,2.479f,i*1.75f),o+P(-s*6.43f,3.253f,i*1.75f),.067f,Steel);
         }
         y.Box(o+P(-s*5.98f,3.334f,0),P(1.34f,.102f,3.91f),Iron,4);
-        Sign(y.root,o+P(-s*6.63f,3.45f,0),s*90,3.45f,.583f,left?"01   /   PUMP HOUSE":"02   /   HATCHERY",left?Amber:Mint,"18201d");
-        Sign(y.root,o+P(-s*5.51f,2.18f,-6.35f),s*90,1.116f,.446f,left?"01":"02",left?Amber:Mint);
-        Lamp(y,o+P(-s*5.892f,3.002f,-.1f),left?"ffc172":"a7ffef");
+        FarmPlate(y,o+P(-s*6.68f,3.345f,0),s*90,left?2.87f:2.47f,.402f,left?"PUMP HOUSE":"HATCHERY","bfb49b",left?"624438":"4e534c");
+        ServiceFacades(y,o,s);
+        Lamp(y,o+P(-s*5.892f,3.002f,-.1f),left?"e6ba83":"d3d9bd");
         if(left)Pumps(y);else Hatchery(y);
     }
 
 
     static void Pumps(Yard y){
-        Lamp(y,P(-17.9f,3.05f,2),"98e2e9");
+        Lamp(y,P(-17.9f,3.05f,2),"bbc4b5");
         Lamp(y,P(-20.6f,2.94f,-6.31f),"ffbe7d");
         for(int i=0;i<3;i++){
             var p=P(-21.95f,0,-6.62f+i*2.344f);
@@ -214,7 +215,7 @@ public static partial class Site {
                 y.Rod(Ring(j),Ring(j+1),.032f,"9e3721");
                 if(j%3==0)y.Rod(h,Ring(j),.021f,"9e3721");
             }
-            Sign(y.root,p+X*.935f+Y*1.728f,-90,.58f,.28f,"P-0"+(i+1),White);
+            FarmPlate(y,p+X*.934f+Y*1.728f,-90,.41f,.173f,"P-0"+(i+1),"999783","4c5448");
         }
         for(int k=0;k<5;k++) {
             Vector3 a=P(-17.28f+k*.259f,3.127f,-8.96f);
@@ -242,15 +243,35 @@ public static partial class Site {
             for(int k=0;k<3;k++){
                 var p=m+Y*(.24f+k*.69f);float len=n*1.267f;
                 y.Box(p,P(1.22f,.079f,len),Tin,10);
-                y.Box(p+Y*.387f,P(1.041f,.599f,len-.094f),k==1?"53504a":"484445",11,false,1.196f);
+                y.Box(p+P(.092f,.387f,0),P(.818f,.599f,len-.094f),k==1?"454443":"363837",11,false,.61f,step:2.7f);
                 y.Box(p+Y*.729f,P(1.17f,.059f,len),Steel,10);
                 y.Box(p-X*.633f+Y*.12f,P(.178f,.13f,len),Steel,10);
                 for(int j=0;j<n;j++){
                     Vector3 a=p-Z*(len*.5f-j*1.267f)-X*.566f;
                     y.Box(a+Y*.335f,P(.048f,.677f,.056f),Tin);
-                    y.Box(a+Y*.528f+Z*.237f,P(.016f,.13f,.24f),"a1ac99");
-                    y.Box(a+Y*.486f+Z*.84f,P(.068f,.105f,.071f),i==3?"733823":"756044");
-                    for(int u=1;u<=6;u++)y.Box(a+Y*.35f+Z*(.18f*u),P(.017f,.678f,.018f),Iron);
+                    int id=i*37+j*11+k*17;
+                    bool bent=id%7==3,open=id%11==6;
+                    var reach=open?P(-.438f,-.093f,1.084f):P(0,0,1.267f);
+                    for(int u=1;u<=6;u++){
+                        if(bent&&(u==3 || u==4))continue;
+                        var bar=a+reach*(u/7f)+Y*.35f;
+                        var rise=bent && (u==2||u==5)?P(-.063f,.659f,u==2?-.159f:.145f):Y*.677f;
+                        // A pair of folded iron edges gives the front slats depth at a grazing angle.
+                        y.Plane(bar,Z*.019f,rise,Iron);
+                        y.Plane(bar,-Z*.019f,rise,"827e72");
+                        y.Plane(bar+Z*.0095f,X*.017f,rise,"695f52");
+                    }
+                    if(open||bent){
+                        y.Rod(a+Y*.054f,a+reach+Y*.054f,.043f,Iron);
+                        y.Rod(a+Y*.658f,a+reach+Y*.658f,.039f,Iron);
+                        y.Rod(a+reach+Y*.054f,a+reach+Y*.655f,.041f,Iron);
+                    }
+                    if(id%5!=1){
+                        var card=a+Y*(.481f+(id%4)*.011f)+reach*(id%3==1?.711f:.213f)-X*.026f;
+                        y.Plane(card,Z*.203f,Y*.123f,id%4==0?"917549":"a9aa8e",2);
+                        y.Plane(card+Y*.021f-X*.006f,Z*.133f,Y*.021f,"615b47");
+                    }
+                    if(id%3!=0)y.Box(a+Y*.421f+reach*.652f,P(.068f,.105f,.071f),i==3?"733823":"756044");
                 }
             }
             for(int a=-1;a<=1;a+=2)for(int b=-1;b<=1;b+=2)
@@ -263,24 +284,59 @@ public static partial class Site {
         }
         y.Box(P(18.855f,.424f,-8.283f),P(3.172f,.852f,.762f),"8c8b79",10,true);
         y.Box(P(18.855f,.875f,-8.283f),P(3.25f,.072f,.817f),Rim);
-        Sign(y.root,P(18.855f,2.176f,-8.796f),180,2.888f,.459f,"HOLDING    /    NO FEED",Amber,"271e19");
+        FarmPlate(y,P(18.855f,2.176f,-8.764f),180,1.38f,.242f,"DO NOT FEED","afa38b","843f30");
     }
     static void Nest(Yard y,int i){
         Vector3 p=Plan.Nests[i],console=Flat(Plan.Stations[i]);
-        y.Tube(p,p+Y*.262f,.872f,.822f,"a79d77",14,18,true);
-        y.Tube(p+Y*.245f,p+Y*.297f,.834f,.713f,"925948",14,17);
-        for(int k=0;k<145;k++){
-            float a=y.R(-3.14f,3.14f),d=y.R(.42f,1.21f);
-            Vector3 v=P(Mathf.Sin(a),0,Mathf.Cos(a)),q=p+v*d+Y*(d<.802f?.272f:.013f);
-            Vector3 h=Vector3.Cross(Y,v);
-            y.Blade(q-h*.16f,q+h*.18f,q+Y*y.R(.033f,.269f)+v*y.R(-.3f,.078f),k%5==0?"704336":"aa8657");
+        y.Tube(p,p+Y*.262f,.872f,.822f,"695138",6,18,true);
+        y.Tube(p+Y*.245f,p+Y*.297f,.834f,.713f,"754b38",6,17);
+        for(int k=0;k<189;k++){
+            float a=y.R(-3.14f,3.14f),d=y.R(.571f,1.242f);
+            Vector3 v=P(Mathf.Sin(a),0,Mathf.Cos(a)),h=Vector3.Cross(Y,v);
+            float rise=Mathf.Clamp((.991f-d)*1.677f,.017f,.297f);
+            Vector3 q=p+v*d+Y*(rise+y.R(-.009f,.048f));
+            var end=q+h*y.R(.112f,.408f)+Y*y.R(-.033f,.091f)+v*y.R(-.169f,.061f);
+            var side=v*y.R(.016f,.047f)+Y*y.R(.008f,.027f);
+            string ink=k%5==0?"68452d":k%7==0?"854636":k%3==0?"a3874e":"81643e";
+            y.Blade(q-side,q+side,end,ink,true,(v+Y).normalized);
+            if(k%5==0)y.Blade(q-h*.013f,q+h*.018f,q+Y*y.R(.071f,.191f)+v*.123f,"aa8e5c",true,Y);
         }
         y.Box(console+Y*.57f,P(.586f,1.156f,.512f),"435755",10,true);
         y.Box(console+Y*.583f,P(.616f,.76f,.536f),Black,11);
         y.Box(console+Y*1.138f,P(.64f,.259f,.57f),"889685",10);
         y.Box(console+Y*1.286f,P(.498f,.038f,.411f),Black);
-        y.Box(console+Y*1.315f,P(.248f,.036f,.257f),"ce6136");
-        for(int k=-1;k<2;k+=2)y.Box(console+P(k*.22f,1.342f,0),P(.043f,.172f,.489f),Acid);
+        // Steel collar and a recessed, backlit plunger. A milled bezel protects
+        // the status display on the outward face of the unit.
+        y.Tube(console+Y*1.303f,console+Y*1.321f,.121f,.111f,"71634d",10,24);
+        y.Tube(console+Y*1.321f,console+Y*1.327f,.109f,.101f,"393931",10,20);
+        y.Tube(console+Y*1.327f,console+Y*1.34f,.087f,.084f,"0e100f",10,20);
+        y.Tube(console+Y*1.339f,console+Y*1.37f,.057f,.061f,"633c26",10,18);
+        int facing=i==1?-1:1;
+        var bezel=console+Y*1.165f+X*.329f*facing;
+        y.Box(bezel,P(.024f,.156f,.429f),"302e27",10);
+        y.Box(bezel+X*facing*.013f,P(.002f,.119f,.359f),"0e140f",rough:1.1f);
+        for(int k=-1;k<=1;k+=2){
+            for(int m=-1;m<=1;m+=2){
+                var bolt=console+P(k*.137f,1.303f,m*.154f);
+                y.Tube(bolt,bolt+Y*.014f,.015f,.014f,"797971",10,6);
+            }
+            var a=console+X*k*.224f;
+            for(int m=-1;m<=1;m+=2)y.Tube(a+Y*1.283f+Z*m*.187f,a+Y*1.419f+Z*m*.187f,.021f,.021f,"8c7545",10,9);
+            y.Tube(a+Y*1.413f-Z*.201f,a+Y*1.413f+Z*.201f,.024f,.024f,"af8b50",10,9);
+            y.Tube(a+Y*1.413f-Z*.121f,a+Y*1.413f+Z*.121f,.026f,.026f,"483f2c",10,9);
+        }
+        for(int s=-1;s<=1;s+=2){
+            var panel=console+Z*s*.277f+Y*.589f;
+            y.Box(panel,P(.429f,.547f,.031f),"687263",10);
+            for(int v=0;v<5;v++)y.Plane(panel+P(0,-.194f+v*.052f,s*.017f),X*(s*.298f),Y*.024f,"262b28");
+            var indicator=panel+P(0,.132f,s*.018f);
+            y.Plane(indicator,X*(s*.352f),Y*.092f,"292e29");
+            for(int v=0;v<3;v++)y.Plane(indicator+P(-.117f+.065f*v,0,s*.003f),X*(s*.029f),Y*.029f,v==0?"beba7b":"667158");
+            y.Box(console+P(s*.312f,.592f,0),P(.016f,.523f,.394f),"565e50",10);
+            y.Box(console+P(s*.315f,.784f,0),P(.022f,.122f,.321f),"292e2c",11);
+            y.Tube(console+P(s*.316f,.674f,-.104f),console+P(s*.341f,.674f,-.104f),.044f,.042f,"8b6d42",10,6);
+        }
+
         var dir=(p-console).normalized;
         for(int k=-1;k<2;k+=2){
             Vector3 q=console+Vector3.Cross(dir,Y)*.197f*k;
@@ -315,12 +371,16 @@ public static partial class Site {
         y.Box(c+P(0,3.59f,-3.804f),P(7.78f,.412f,.38f),"727364",10);
         y.Box(c+P(0,3.379f,-3.809f),P(7.21f,.171f,.44f),Black,11);
         y.Box(c+P(0,3.258f,-3.809f),P(7.17f,.072f,.46f),Acid);
-        Sign(y.root,c+P(0,3.626f,-4.038f),0,2.906f,.443f,"CONTAINMENT   /   A",Amber);
+        FarmPlate(y,c+P(-2.07f,3.609f,-4.034f),0,1.7f,.304f,"CONTAINMENT","b7af96","464b44");
         Vector3 p=Flat(Plan.Switch);
         y.Box(p+Y*.648f,P(.748f,1.29f,.542f),"8d794c",10,true);
         y.Box(p+Y*1.03f-Z*.299f,P(.612f,.439f,.074f),Black);
         y.Tube(p+Y*1.06f-Z*.333f,p+Y*1.06f-Z*.383f,.105f,.084f,"d65834");
         y.Tube(p+Y*1.24f,p+Y*1.67f,.024f,.024f,Steel);
+        y.Box(p+P(0,1.442f,-.128f),P(.624f,.206f,.144f),"686452",10);
+        y.Box(p+P(0,1.442f,-.204f),P(.57f,.165f,.01f),"161811",rough:1.1f);
+        y.Box(p+P(0,1.566f,-.146f),P(.669f,.03f,.241f),Rail,10);
+        for(int j=-1;j<2;j+=2)y.Rod(p+P(.23f*j,1.206f,-.109f),p+P(.232f*j,1.387f,-.107f),.03f,Steel,10);
         y.Tube(p+Y*1.67f,p+Y*1.83f,.073f,.084f,Amber,-1,10,false,1.1f);
         for(int k=-1;k<=1;k+=2){
             Vector3 b=back-Z*.26f+Y*2.31f+X*k*.62f;
@@ -343,7 +403,7 @@ public static partial class Site {
                 float s=j==1?1:-1;
                 y.Rod(a+Y*5.88f,a+Y*5.98f+X*s*1.166f,.087f,Steel,10);
                 y.Rod(a+Y*5.03f,a+Y*5.96f+X*s*1.013f,.053f,Steel);
-                Lamp(y,a+P(1.065f*s,5.3f,0),j==1?"ffb966":"bbdfdd",.298f);
+                Lamp(y,a+P(1.065f*s,5.3f,0),j==1?"f2cb92":"bfcbc1",.298f);
             }
         }
         // Grain silos, cage ladder and elevated water tank on the west access road
@@ -408,8 +468,8 @@ public static partial class Site {
         y.Box(o+P(3.436f,.841f,0),P(.793f,.154f,2.569f),Iron,10,true);
         y.Box(o+P(3.042f,2.762f,0),P(.201f,.086f,1.202f),Mint,rough:1.1f);
         y.Halo(o+P(3.191f,2.787f,0),1.259f,Mint,.328f);
-        Sign(y.root,o+P(3.186f,2.19f,0),-90,1.571f,.342f,"EXTRACTION",Mint);
-        Sign(y.root,o+P(.93f,1.928f,1.384f),180,2.979f,.638f,"RECOVERY    /   09",White);
+        FarmPlate(y,o+P(3.186f,2.19f,0),-90,1.436f,.276f,"EXTRACTION","b3c8ad","3f5248");
+        Label(y.root,"RECOVERY  09",o+P(.93f,1.928f,1.365f),.229f,"897f69",true,yaw:180);
         y.Box(o+P(3.714f,1.281f,0),P(.382f,.529f,.418f),"424d48",10);
         y.Box(o+P(3.918f,1.333f,0),P(.046f,.164f,.163f),Mint,rough:1.1f);
     }
@@ -428,36 +488,26 @@ public static partial class Site {
         }
         for(int i=0;i<5;i++){
             var p=P(i%2==0?-6.89f:7.13f,0,-9.51f+i*4.367f);
+            if(i==0){BaleCollider(y,p,1.655f);BaleCollider(y,p-X*1.65f,1.65f);continue;}
+            if(i==1){BaleCollider(y,p,1.655f);continue;}
             Bale(y,p,1.655f);
             if(i%2==0)Bale(y,p-X*1.65f,1.65f);
             if(i==3)Bale(y,p+Y*1.025f,1.521f);
         }
     }
     static void Wild(Yard y){
-        // Layered silhouette belts. Wind shaped seedheads break up the field edge.
-        for(int i=0;i<181;i++){
+        Timberline(y);
+        for(int i=0;i<37;i++){
             var dir=Quaternion.Euler(0,i*137.508f,0)*Z;
-            var p=dir*(y.R(29.5f,56)/Mathf.Max(Mathf.Abs(dir.x),Mathf.Abs(dir.z)));
-            float h=y.R(4.86f,16.41f);
-            Vector3 v=p+Y*h+X*y.R(-.819f,.812f);
-            y.Tube(p-Y*.467f,v-Y*h*.132f,h*.021f,.062f,"675e4e",9,5);
-            if(i%5==0){
-                for(int k=0;k<6;k++){
-                    var a=Vector3.Lerp(p,v,y.R(.26f,.87f));
-                    var b=a+Quaternion.Euler(0,k*141,0)*X*y.R(.74f,3.119f)+Y*y.R(1.591f,3.157f);
-                    y.Rod(a,b,.122f,"392f26");
-                    y.Rod(b,b+P(y.R(-1.24f,1.283f),1.85f,y.R(-1.613f,1.64f)),.044f,"392f26");
-                }
-                continue;
-            }
-            for(int j=0;j<6;j++){
-                float w=h*(.191f-j*.023f);
-                var a=Vector3.Lerp(p,v,.225f+j*.126f);
-                var peak=a+Y*h*(.301f-j*.022f);
-                for(int k=0;k<8;k++){
-                    Vector3 q=Quaternion.Euler(0,k*45+j*25,0)*X;
-                    y.Blade(a+q*w*y.R(.644f,1.161f)-Y*y.R(0,.659f),a+Quaternion.Euler(0,51,0)*q*w*.966f,peak,j%3==1?"273c32":"233832");
-                }
+            var p=dir*(y.R(28.8f,44.3f)/Mathf.Max(Mathf.Abs(dir.x),Mathf.Abs(dir.z)));
+            float h=y.R(5.46f,13.41f);
+            Vector3 v=p+Y*h+X*y.R(-1.83f,.627f)+Z*y.R(-1.08f,1.19f);
+            y.Tube(p-Y*.467f,v,.157f,.039f,"514e41",9,5);
+            for(int k=0;k<6;k++){
+                var a=Vector3.Lerp(p,v,y.R(.26f,.87f));
+                var b=a+Quaternion.Euler(0,k*141,0)*X*y.R(.74f,3.119f)+Y*y.R(1.591f,3.157f);
+                y.Rod(a,b,.122f,"392f26");
+                y.Rod(b,b+P(y.R(-1.24f,1.283f),1.85f,y.R(-1.613f,1.64f)),.044f,"392f26");
             }
         }
         for(int i=0;i<(Quest2?1826:2958);i++) {
@@ -465,7 +515,7 @@ public static partial class Site {
             if(Plan.Building(o)!=0||Mathf.Abs(o.x)<3.1f||Mathf.Abs(o.z+1.89f)<2.06f||o.z<-16&&o.x<1&&o.x>-10)continue;
             bool tall=Mathf.Abs(o.x)>21||o.z>25||o.z<-21||Mathf.Abs(o.x)>12&&o.z<-10.1f;
             float h=tall?y.R(.62f,1.726f):y.R(.087f,.56f);
-            string color=i%3==0?"988659":i%3==1?"79835c":"595e42";
+            string color=i%3==0?"8f7953":i%3==1?"767950":"555a3b";
             Vector3 t=o+Y*h+X*h*.119f;
             if(tall){
                 var a=t-Y*h*.59f;
@@ -478,7 +528,7 @@ public static partial class Site {
             }else for(int k=0;k<5;k++) {
                 var a=o+P(y.R(-.168f,.168f),0,y.R(-.191f,.191f));
                 Vector3 side=Quaternion.Euler(0,k*69+i*7,0)*X;
-                y.Blade(a-side*.042f,a+side*.036f,a+Y*y.R(.6f,1.01f)*h+P(y.R(-.061f,.174f),0,y.R(-.16f,.16f)),color,true,Y);
+                y.Blade(a-side*.026f,a+side*.021f,a+Y*y.R(.56f,1.079f)*h+P(y.R(-.164f,.041f),0,y.R(-.16f,.16f)),color,true,Y);
             }
         }
     }

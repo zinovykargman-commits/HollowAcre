@@ -53,6 +53,9 @@ public static class Art {
         bold=Resources.Load<Font>("Type/BarlowCondensed-Bold");
         mono=Resources.Load<Font>("Type/IBMPlexMono-Medium");
         Quest2=SystemInfo.deviceModel.ToLowerInvariant().Contains("quest 2") || (Application.isMobilePlatform && SystemInfo.systemMemorySize<6400);
+        #if ACRE_QA
+        Quest2|=System.Environment.GetEnvironmentVariable("ACRE_REDUCED")=="1";
+        #endif
         QualitySettings.vSyncCount=0;
         QualitySettings.skinWeights=SkinWeights.FourBones;
         QualitySettings.antiAliasing=Quest2?2:4;
@@ -69,6 +72,7 @@ public static class Art {
         #endif
         if(!tex)tex=Texture2D.grayTexture;Debug.Log("HA_TEXTURE "+tex+" "+tex.format);
         Shader.SetGlobalTexture("_Tissue",tex);
+        Shader.SetGlobalTexture("_Print",Resources.Load<Texture2D>("Art/Survey"));
         var map=Resources.Load<TextAsset>("Art/Footprint");
         if(map){
             var floor=new Texture2D(1536,1536,TextureFormat.RG16,true,true){
@@ -79,8 +83,8 @@ public static class Art {
             Resources.UnloadAsset(map);
         }else Shader.SetGlobalTexture("_Footprint",Texture2D.whiteTexture);
         Shader.SetGlobalTexture("_Occluders",Texture2D.whiteTexture);
-        Shader.SetGlobalVector("_Haze",new Vector4(.029f,.059f,.078f,.029f));
-        Shader.SetGlobalVector("_SunDir",new Vector3(-.53f,.482f,.755f).normalized);
+        Shader.SetGlobalVector("_Haze",new Vector4(.025f,.035f,.043f,.0144f));
+        Shader.SetGlobalVector("_SunDir",new Vector3(-.39f,.304f,.774f).normalized);
         RenderSettings.skybox=sky=Material("Night");
         RenderSettings.ambientLight=new Color(.18f,.2f,.24f);
         RenderSettings.fog=false;

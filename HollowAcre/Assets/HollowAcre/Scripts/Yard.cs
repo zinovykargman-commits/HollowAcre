@@ -24,18 +24,20 @@ public static class Plan {
         return 0;
     }
 }
-public sealed class Yard {
+public sealed partial class Yard {
     struct Pool {public Vector3 pos;public float r2;public Vector3 rgb;public int building;}
     public class Batch {
         public readonly List<Vector3> p=new List<Vector3>(),n=new List<Vector3>(),uv=new List<Vector3>();
         public readonly List<Color32> c=new List<Color32>();
         public readonly List<Vector4> b=new List<Vector4>();
         public readonly List<int> tri=new List<int>();
+        public List<Vector2> chart;
         public void Bake(Transform group,string id,Material m){
             if(p.Count==0)return;
             var mesh=new Mesh{name=id};
             if(p.Count>65534)mesh.indexFormat=IndexFormat.UInt32;
             mesh.SetVertices(p);mesh.SetNormals(n);mesh.SetColors(c);mesh.SetUVs(0,uv);mesh.SetUVs(1,b);mesh.SetTriangles(tri,0);
+            if(chart!=null)mesh.SetUVs(2,chart);
             mesh.RecalculateBounds();mesh.UploadMeshData(true);
             Art.Draw(Node(id,group),mesh,m);
         }
@@ -47,7 +49,7 @@ public sealed class Yard {
     readonly Dictionary<int,Batch> map=new Dictionary<int,Batch>();
     readonly Dictionary<string,Color32> inks=new Dictionary<string,Color32>();
     readonly Vector3 up=Vector3.up,rt=Vector3.right,fw=Vector3.forward;
-    public readonly Random rng=new Random(3199);
+    public Random rng=new Random(3199);
     public float R(float low=0,float high=1)=> (float)rng.NextDouble()*(high-low)+low;
     public Yard(string name){root=Node(name);}
     #if ACRE_QA
@@ -75,7 +77,9 @@ public sealed class Yard {
         #if ACRE_QA
         ShadowPlan();
         #endif
-        foreach(var kv in map){kv.Value.Bake(root,"Block "+kv.Key,Art.world);triangles+=kv.Value.tri.Count/3;batches++;}
+        var surface=BindLighting();
+        Haze.Build(root);
+        foreach(var kv in map){kv.Value.Bake(root,"Block "+kv.Key,surface);triangles+=kv.Value.tri.Count/3;batches++;}
         map.Clear();Debug.Log($"HA_SCENE {root.name} {batches} chunks / {triangles} triangles");
     }
     public void Light(Vector3 p,string rgb,float intensity,float radius){
@@ -94,9 +98,9 @@ public sealed class Yard {
         float wall=1-Mathf.Abs(n.y);
         float floor=1-.42f*(1-low)*wall;
         Vector3 col;
-        if(bunker)col=new Vector3(.108f,.155f,.18f);
+        if(bunker)col=new Vector3(.112f,.128f,.125f);
         else if(!open)col=new Vector3(.018f,.022f,.032f);
-        else col=new Vector3(.049f,.072f,.101f);
+        else col=new Vector3(.046f,.060f,.068f);
         if(!open){
             float edge=bunker?Mathf.Min(6-Mathf.Abs(p.x),6.3f-Mathf.Abs(p.z+78)):
                 room==3?Mathf.Min(8.4f-Mathf.Abs(p.x),6.25f-Mathf.Abs(p.z-20.25f)):
@@ -134,6 +138,8 @@ public sealed class Yard {
         float w=lx*scale,h=ly*scale;
         int a=Mathf.Max(1,Mathf.CeilToInt(lx/step)),d=Mathf.Max(1,Mathf.CeilToInt(ly/step));
         int start=b.p.Count;
+        if(lx*ly>.061f && c.a<253 && (mid.z < -60 || Mathf.Max(Mathf.Abs(mid.x),Mathf.Abs(mid.z))<29f))
+            cards.Add(new Face{b=b,start=start,a=a,d=d,mid=mid,u=u,v=v});
         float uvx=(int)((mid.z+mid.y)*.6f)*.222f,uvy=(int)((mid.x+mid.y)*.6f)*.343f;
         for(int j=0;j<=d;j++)for(int i=0;i<=a;i++){
             float x=i/(float)a,y=j/(float)d;

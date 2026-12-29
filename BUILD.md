@@ -48,4 +48,17 @@ The playable meshes, surfaces and audio are already in **HollowAcre/Assets/Hollo
 
 **Authoring/acre_mesh.py** defines the HAC2 export. To regenerate a complete set from scratch, use Blender background mode to run **operator_kit.py** and **specimen.py**, then export the full [A9 and C4](ArmsArt/README.md), run **distance.py**, and finally run **patina.py** once on the fresh outputs to bake ambient occlusion. These generator scripts overwrite the corresponding working assets. Work on copies to preserve hand edits. **ground.py** uses NumPy and SciPy to generate the contact and stain atlas from the fixture list.
 
+## Lighting and printed materials
+
+The room and farm ship with their baked lighting under **Resources/Art**. No baking is needed to build the game. If you change static geometry or lamp placement, set **ACRE_BAKE** to **1** in a desktop QA process and run **-gallery**. In the directory set by **ACRE_SHOTS**, the player writes **Depot.dat**, **Grounds.dat** and **lamps.txt**. From the repository root, with NumPy, SciPy and embreex installed, run the following.
+
+~~~powershell
+python Authoring/relight.py $env:ACRE_SHOTS
+python Authoring/ground.py (Join-Path $env:ACRE_SHOTS 'lamps.txt')
+~~~
+
+Rebuild after the bake. Look for both **HA_BAKE** lines in the player log to confirm all surface charts bound. Set **ACRE_REDUCED** to **1** to exercise the Quest 2 foliage and anti-aliasing settings in desktop QA. This does not measure headset performance.
+
+**Authoring/Survey.cs** and **Authoring/Canopy.cs** are separate Windows print and foliage generators. Each takes the path of its output PNG as the only argument. Compile each separately with the .NET Framework C# compiler and System.Drawing. Their outputs are already included as **Survey.png** and **Canopy.png**.
+
 See the [art, sound and license credits](LICENSE.md).
