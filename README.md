@@ -63,6 +63,8 @@ There are three spare magazines on the vest. Return a partially used one to an e
 
 ## Updates and status
 
+**v1.0.1** improves helmet prompt contrast and the Windows installer’s GitHub connection on older .NET configurations. The server protocol is unchanged. If you have the first USB utility, use the matching installer from the [latest release](https://github.com/zinovykargman-commits/HollowAcre/releases/latest).
+
 Open **Updates → Check / Download** in the game. The first press checks this repository's latest stable version. A second press on a new release opens the signed APK link in the Quest browser. Horizon OS controls installation. If the browser only downloads the file, use the USB route with the matching installer. Keep all players on the same version.
 
 The desktop test players and a simulated OpenXR runtime exercised the mission, controller inputs, reloads, co-op and replay. A temporary Internet session tested four client connections from one PC. Physical Quest 2 and 3 performance, fit and a session across different households remain unverified. Screens and the preview were captured in Unity.

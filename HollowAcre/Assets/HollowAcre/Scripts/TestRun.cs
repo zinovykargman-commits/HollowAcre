@@ -72,7 +72,14 @@ public partial class Operation {
         float start=Time.realtimeSinceStartup;
         while(release.Busy&&Time.realtimeSinceStartup-start<17){Sim();yield return null;}
         Sim(10);Cap("github-check");
-        Check(!release.Busy&&!release.Available&&release.Status=="Up to date - v"+Application.version,"current release");
+        string target=Environment.GetEnvironmentVariable("ACRE_EXPECT_UPDATE");
+        if(string.IsNullOrEmpty(target)){
+            Check(!release.Busy&&!release.Available&&release.Status=="Up to date - v"+Application.version,"current release");
+        } else {
+            Check(!release.Busy&&release.Available&&release.Status=="v"+target+" ready. Press to download.","new release link");
+            Click("update");Sim(6);
+            Check(!release.Available&&release.Status=="Open this update on your Quest.","desktop handoff guard");
+        }
         Debug.Log("HA_LIVE_UPDATE "+release.Status+" checks="+checks+" failed="+failed);Application.Quit();
     }
     IEnumerator Tour(bool menusOnly){

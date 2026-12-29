@@ -112,6 +112,10 @@ namespace HollowAcre.Usb
                     status("Downloading the signed Quest build from GitHub...");
                     temporary=Path.Combine(Path.GetTempPath(),"HollowAcre-"+Guid.NewGuid().ToString("N")+".apk");
                     file=temporary;
+                    // Legacy .NET Framework executables can otherwise negotiate only obsolete protocols.
+                    // Honor modern system defaults and use TLS 1.2 when a legacy default is active.
+                    if((int)ServicePointManager.SecurityProtocol!=0)
+                        ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
                     using(var client=new WebClient()) {
                         client.Headers.Add(HttpRequestHeader.UserAgent,"HollowAcre-USB/"+Release.Version);
                         client.DownloadFile("https://github.com/zinovykargman-commits/HollowAcre/releases/download/v"+Release.Version+"/HollowAcre.apk",file);

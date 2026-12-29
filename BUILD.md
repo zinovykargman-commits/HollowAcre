@@ -36,7 +36,7 @@ $env:ACRE_SHOTS = (New-Item -Force -ItemType Directory -Path '.\qa\gallery').Ful
 
 - **-gallery** captures the scene, weapon and creature poses and runs the range, body fit and mission checks. Look for **HA_BENCH**, **HA_MISSION_PROOF** and **HA_GALLERY_DONE**.
 - **-flow** exercises selection, briefing, firing, reloading, navigable routes, all three nest interactions, containment, extraction and replay. Add **-blackout** for the darker variant. Check **HA_TOUR_END**.
-- **-updateproof** requests the latest public release through the game panel. The assertion expects the installed version to be current.
+- **-updateproof** requests the latest public release through the game panel. The assertion expects the installed version to be current. To use an older build to verify a newer stable release, set **ACRE_EXPECT_UPDATE** to its three-part version number without the leading v.
 - **-multiplayer** expects three test players with distinct **ACRE_NAME** and **ACRE_SHOTS** values and the same **ACRE_LOCALPORT**. Use a loopback server on that port. Set **ACRE_BLACKOUT=1** on all players to test the shared power constraint.
 - **-reel -rushes** exports selected frames. The full **-reel** writes about 8.2 GB of raw video at 1600 × 900. Use **Authoring/dub.py** with the QA folder name under **qa/** to render the edited preview. The script imports NumPy, SciPy, SoundFile and imageio-ffmpeg.
 

@@ -11,7 +11,7 @@ Use the [latest stable release](https://github.com/zinovykargman-commits/HollowA
 3. Confirm that the app shows your headset model, then choose **Install Hollow Acre**. Keep USB connected until the installer reports the installed version. It checks the release hash, targets a single recognized Quest by its device ID and keeps existing game data. No other Android device is an installation target.
 4. Open the headset's app library, find **Unknown Sources** and launch **Hollow Acre**. Once installed, the game runs on the headset. No cable is needed to play.
 
-The installer expects the APK from the same release. It uses **HollowAcre.apk** in its folder if present, otherwise it downloads that release's APK from GitHub. If an older copy is sitting next to the installer, replace the old file before updating. The Windows utilities are unsigned. Download them only from the intended release and compare their SHA-256 values with **SHA256SUMS.txt**.
+If you have the original v1.0.0 Windows installer, get the latest one to avoid an older .NET connection error when fetching the APK. The installer expects the APK from the same release. It uses **HollowAcre.apk** in its folder if present, otherwise it downloads that release's APK from GitHub. If an older copy is sitting next to the installer, replace the old file before updating. The Windows utilities are unsigned. Download them only from the intended release and compare their SHA-256 values with **SHA256SUMS.txt**.
 
 ### Manual ADB install
 

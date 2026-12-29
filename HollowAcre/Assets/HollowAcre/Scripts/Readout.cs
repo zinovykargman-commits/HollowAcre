@@ -8,6 +8,10 @@ public sealed class Readout {
     public readonly Transform frame,wrist,bar,card,signal;
     readonly TextMesh top,bottom,message,heading,caption,counter,wristHealth,wristObjective,instructions;
     readonly Renderer barSkin;
+    readonly Transform[] contrast=new Transform[4];
+    readonly TextMesh[] alerts;
+    readonly MeshRenderer[] alertRenderers=new MeshRenderer[4];
+    readonly float[] bandHeight={.073f,.074f,.051f,.054f};
     string text;
     float hold,direction=0,next;
     bool started;
@@ -31,7 +35,7 @@ public sealed class Readout {
         top=Label(frame,"",new Vector3(0,.367f,0),.029f,Mint,true);
         message=Label(frame,"",new Vector3(0,-.223f,0),.03f,White,true);
         bottom=Label(frame,"",new Vector3(0,-.287f,0),.019f,Amber,false);
-        instructions=Label(frame,"",new Vector3(0,-.429f,0),.0177f,Grey,false);
+        instructions=Label(frame,"",new Vector3(0,-.429f,0),.0187f,"dce9e4",false);
         card=Node("Brief",frame,new Vector3(0,-.285f,0));
         Solid(card,"Shade",new Vector3(0,0,.014f),new Vector3(1.127f,.173f,.005f),"091218",1.1f);
         Solid(card,"Tag",new Vector3(-.562f,0,.001f),new Vector3(.007f,.17f,.005f),Amber,1.1f);
@@ -53,6 +57,25 @@ public sealed class Readout {
         foreach(var v in frame.GetComponentsInChildren<MeshFilter>(true))Glass(v.transform,v.name=="Fill"||v.name=="Tag"?32:20);
         foreach(var v in wrist.GetComponentsInChildren<MeshFilter>(true))Glass(v.transform,v.name=="Band"?32:20);
         wrist.gameObject.SetActive(false);
+        alerts=new[]{top,message,bottom,instructions};
+        var ink=Art.Material("Contrast");
+        for(int i=0;i<alerts.Length;i++){
+            alertRenderers[i]=alerts[i].GetComponent<MeshRenderer>();
+            var v=alerts[i].transform.localPosition;
+            contrast[i]=Solid(frame,"Visor contrast",new Vector3(0,v.y,.0035f),Vector3.one,White,1,PrimitiveType.Quad,ink);
+            contrast[i].gameObject.SetActive(false);
+        }
+    }
+    void Alert(int i,string s){
+        var tx=alerts[i];var back=contrast[i];
+        if(tx.text==s)return;
+        tx.text=s;
+        bool visible=!string.IsNullOrEmpty(s);
+        if(back.gameObject.activeSelf!=visible)back.gameObject.SetActive(visible);
+        if(!visible)return;
+        float width=alertRenderers[i].localBounds.size.x;
+        if(width<.01f)width=s.Length*(i<2?.018f:.0158f);
+        back.localScale=new Vector3(width*1.143f+.063f,bandHeight[i],1);
     }
     public void Show(string line,float sec=2.27f){text=line;hold=sec;}
     public void Hide(){started=false;frame.gameObject.SetActive(false);wrist.gameObject.SetActive(false);hold=0;}
@@ -127,7 +150,7 @@ public sealed class Readout {
             if(host&&PlayerPrefs.GetInt("ha-briefed",0)>0)footer="HOLD X   /   SKIP BRIEFING";
             if(!host&&online)footer="SQUAD CHANNEL   /   "+operatorName;
         }
-        Change(top,l);Change(message,m);Change(bottom,b);Change(instructions,footer);
+        Alert(0,l);Alert(1,m);Alert(2,b);Alert(3,footer);
     }
 }
 }
