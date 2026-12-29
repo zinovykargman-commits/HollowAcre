@@ -1,0 +1,16 @@
+<linker>
+  <!-- The Mono TLS provider and crypto factories resolve implementation classes at runtime. -->
+  <assembly fullname="System" ignoreIfMissing="1">
+    <type fullname="System.Net.Security.SslStream" preserve="all" />
+    <type fullname="Mono.Unity.UnityTlsProvider" preserve="all" />
+    <type fullname="Mono.Net.Security.MonoTlsProviderFactory" preserve="all" />
+  </assembly>
+  <assembly fullname="Mono.Security" ignoreIfMissing="1">
+    <type fullname="Mono.Security.Interface.MonoTlsProviderFactory" preserve="all" />
+  </assembly>
+  <assembly fullname="mscorlib" ignoreIfMissing="1">
+    <type fullname="System.Security.Cryptography.SHA1Managed" preserve="all" />
+    <type fullname="System.Security.Cryptography.SHA1CryptoServiceProvider" preserve="all" />
+    <type fullname="System.Security.Cryptography.RNGCryptoServiceProvider" preserve="all" />
+  </assembly>
+</linker>

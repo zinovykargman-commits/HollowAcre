@@ -1,0 +1,23 @@
+Hollow Acre PC Server 1.0.0
+
+cloudflared 2026.12.2 for Windows x64
+Copyright Cloudflare, Inc. and contributors.
+Licensed under the Apache License, Version 2.0.
+The complete license accompanies this package in LICENSE-cloudflared.txt.
+
+This folder includes the unmodified cloudflared-windows-amd64.exe binary
+from Cloudflare, renamed to cloudflared.exe. The dashboard launches it
+only when the host starts an Internet playtest. Cloudflare does not
+sponsor or endorse Hollow Acre.
+
+Release, source and third-party package metadata
+https://github.com/cloudflare/cloudflared/releases/tag/2026.12.2
+https://github.com/cloudflare/cloudflared/tree/2026.12.2
+https://github.com/cloudflare/cloudflared/blob/2026.12.2/go.mod
+
+SHA-256
+6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264
+
+Cloudflare Quick Tunnels
+https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/
+https://www.cloudflare.com/website-terms/

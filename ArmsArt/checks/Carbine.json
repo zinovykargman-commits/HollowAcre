@@ -1,0 +1,211 @@
+{
+  "name": "Carbine",
+  "triangles": 34425,
+  "parts": {
+    "Frame": {
+      "objects": 313,
+      "tris": 27820,
+      "vertices": 15286
+    },
+    "Trigger": {
+      "objects": 1,
+      "tris": 240,
+      "vertices": 122
+    },
+    "Bolt": {
+      "objects": 13,
+      "tris": 1052,
+      "vertices": 552
+    },
+    "ChargingHandle": {
+      "objects": 12,
+      "tris": 952,
+      "vertices": 500
+    },
+    "Magazine": {
+      "objects": 54,
+      "tris": 3533,
+      "vertices": 1977
+    },
+    "Round": {
+      "objects": 11,
+      "tris": 828,
+      "vertices": 436
+    }
+  },
+  "issues": [],
+  "heaviest": [
+    [
+      4904,
+      "Forend | octagonal ventilated housing"
+    ],
+    [
+      884,
+      "Receiver | upper forging"
+    ],
+    [
+      608,
+      "Receiver | lower forging"
+    ],
+    [
+      592,
+      "Muzzle | slotted crown"
+    ],
+    [
+      558,
+      "Grip | raised facets.001"
+    ],
+    [
+      558,
+      "Grip | raised facets"
+    ],
+    [
+      464,
+      "Reflex | open hood"
+    ],
+    [
+      428,
+      "Magazine | curved polymer box"
+    ],
+    [
+      424,
+      "Receiver | open winter trigger guard"
+    ],
+    [
+      396,
+      "Stock | raised cheek comb"
+    ],
+    [
+      396,
+      "Grip | contoured wrap"
+    ],
+    [
+      372,
+      "Charging handle | ambidextrous yoke"
+    ],
+    [
+      360,
+      "Receiver | flared magazine well"
+    ],
+    [
+      324,
+      "Stock | tension web"
+    ],
+    [
+      304,
+      "Receiver | loading bevel"
+    ],
+    [
+      256,
+      "Muzzle | inner shoulder"
+    ],
+    [
+      248,
+      "Round | top case"
+    ],
+    [
+      240,
+      "Trigger | tapered bow"
+    ],
+    [
+      236,
+      "Magazine | reinforced base"
+    ],
+    [
+      236,
+      "Bolt | cylindrical carriage"
+    ]
+  ],
+  "anchors": {
+    "Frame": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "Bolt": [
+      0.0,
+      0.051000000000000004,
+      0.09
+    ],
+    "ChargingHandle": [
+      0.0,
+      -0.055,
+      0.1095
+    ],
+    "Trigger": [
+      0.0,
+      0.038,
+      0.038
+    ],
+    "Magazine": [
+      0.0,
+      0.11,
+      -0.02
+    ],
+    "Round": [
+      0.0,
+      0.10400000000000001,
+      0.06609999999999999
+    ],
+    "Grip": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "Offhand": [
+      0.0,
+      0.311,
+      0.067
+    ],
+    "Muzzle": [
+      0.0,
+      0.5355,
+      0.09
+    ],
+    "MagWell": [
+      0.0,
+      0.11,
+      -0.02
+    ],
+    "Ejection": [
+      0.0192,
+      0.0686,
+      0.09129999999999999
+    ],
+    "BoltRelease": [
+      -0.0235,
+      0.0638,
+      0.068
+    ],
+    "MagRelease": [
+      0.0206,
+      0.0658,
+      0.0546
+    ],
+    "SlidePull": [
+      0.0,
+      -0.0548,
+      0.1095
+    ],
+    "TriggerTip": [
+      0.0,
+      0.037,
+      0.0105
+    ],
+    "MagBase": [
+      0.0,
+      0.129,
+      -0.11240000000000001
+    ],
+    "Sight": [
+      0.0,
+      0.053,
+      0.152
+    ],
+    "RearSight": [
+      0.0,
+      0.0318,
+      0.152
+    ]
+  }
+}

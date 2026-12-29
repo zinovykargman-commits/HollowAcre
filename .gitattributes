@@ -1,0 +1,12 @@
+* text=auto
+*.cs text eol=lf
+*.py text eol=lf
+*.shader text eol=lf
+*.ps1 text eol=crlf
+*.md text eol=lf
+*.bytes binary
+*.jpg binary
+*.png binary
+*.wav binary
+*.blend binary
+*.ttf binary

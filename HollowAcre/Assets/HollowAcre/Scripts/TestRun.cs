@@ -1,0 +1,205 @@
+#if ACRE_QA
+using System;
+using System.IO;
+using System.Collections;
+using UnityEngine;
+using HollowAcre.Net;
+using static HollowAcre.Art;
+namespace HollowAcre {
+public partial class Operation {
+    bool testing;
+    int checks,failed;
+    const float simFrame=1f/72f;
+    static readonly Vector3 X=Vector3.right,Y=Vector3.up,Z=Vector3.forward;
+    partial void StartQA(){
+        var args=Environment.GetCommandLineArgs();
+        if(Array.IndexOf(args,"-xrproof")>=0){StartCoroutine(XRProof());return;}
+        testing=true;
+        AudioListener.volume=0;
+        pilot.simulated=pilot.live=pilot.l.tracked=pilot.r.tracked=true;
+        pilot.height=1.68f;pilot.p.height=1.68f;
+        pilot.rawHead=Y*1.68f;pilot.Warp(Plan.Base);resetPose();
+        if(Array.IndexOf(args,"-updateproof")>=0){StartCoroutine(UpdateProof());return;}
+        if(Array.IndexOf(args,"-reel")>=0){StartCoroutine(Film(Array.IndexOf(args,"-rushes")>=0));return;}
+        if(Array.IndexOf(args,"-multiplayer")>=0)StartMulti();
+        else StartCoroutine(Tour(Array.IndexOf(args,"-menu")>=0));
+    }
+    partial void StartMulti();
+    void resetPose(){
+        pilot.p.head=pilot.floor+Y*pilot.height;pilot.p.root=pilot.floor;pilot.p.headRot=Quaternion.identity;pilot.p.yaw=0;
+        pilot.l.pose=new Pose(pilot.p.head+new Vector3(-.262f,-.503f,.298f),Quaternion.Euler(36,0,0));
+        pilot.r.pose=new Pose(pilot.p.head+new Vector3(.245f,-.417f,.359f),Quaternion.Euler(23,0,0));
+        pilot.r.aim=pilot.r.pose.rotation;pilot.l.aim=pilot.l.pose.rotation;
+    }
+    void Check(bool good,string label){
+        if(good)checks++;
+        else {failed++;Debug.LogError("HA_FLOW_FAIL "+label+" Phase="+world.phase+" t="+world.time+" room="+menu.page+" pos="+pilot.floor);}
+    }
+    void Position(Vector3 p,Vector3 look){
+        pilot.floor=Flat(p);resetPose();
+        var q=Quaternion.LookRotation(look-pilot.p.head);
+        pilot.p.headRot=q;pilot.p.yaw=Kinetics.Angle(q,pilot.p.yaw);
+        var yaw=Quaternion.Euler(0,pilot.p.yaw,0);
+        pilot.l.pose=new Pose(pilot.p.head+yaw*new Vector3(-.236f,-.526f,.259f),yaw*Quaternion.Euler(42,0,0));
+        pilot.r.pose=new Pose(pilot.p.head+yaw*new Vector3(.189f,-.344f,.419f),q*Quaternion.Euler(15,0,0));
+        pilot.r.aim=pilot.r.pose.rotation;pilot.l.aim=pilot.l.pose.rotation;
+    }
+    void Sim(int n=1,float dt=simFrame){
+        for(int j=0;j<n;j++){
+            ref var t=ref pilot.p;
+            t.left=pilot.l.pose.position;t.right=pilot.r.pose.position;t.leftRot=pilot.l.pose.rotation;t.rightRot=pilot.r.pose.rotation;
+            pilot.l.Edges();pilot.r.Edges();
+            eye.transform.SetPositionAndRotation(t.head,t.headRot);
+            StepGame(dt);
+        }
+    }
+    void Click(string name){
+        Sim(18);
+        var pt=menu.PointAt(name);
+        pilot.r.pose.position=pilot.p.head+new Vector3(.182f,-.235f,.26f);
+        pilot.r.aim=pilot.r.pose.rotation=Quaternion.LookRotation(pt-pilot.r.pose.position);
+        pilot.r.trigger=0;Sim(2);
+        pilot.r.trigger=1;Sim(1);pilot.r.trigger=0;Sim(1);
+        resetPose();
+    }
+    void Cap(string file,bool medium=false){
+        Review.Shoot(eye,file,medium?1144:1496,medium?757:978);
+    }
+    void Sun(bool held){pilot.l.first=held;Sim();}
+    IEnumerator UpdateProof(){
+        eye.fieldOfView=60;Sim(65);yield return null;
+        Click("info");Check(menu.page==Page.About,"updates page");Click("update");
+        float start=Time.realtimeSinceStartup;
+        while(release.Busy&&Time.realtimeSinceStartup-start<17){Sim();yield return null;}
+        Sim(10);Cap("github-check");
+        Check(!release.Busy&&!release.Available&&release.Status=="Up to date - v"+Application.version,"current release");
+        Debug.Log("HA_LIVE_UPDATE "+release.Status+" checks="+checks+" failed="+failed);Application.Quit();
+    }
+    IEnumerator Tour(bool menusOnly){
+        eye.fieldOfView=60;
+        Sim(65);
+        yield return null;
+        Check(menu.page==Page.Hub,"automatic entry");Cap("hub");
+        Click("join");Check(menu.page==Page.Join,"join button");
+        Click("!a");Click("!-");Click("!b");Click("!#");Click("!6");Click("!3");
+        Check(menu.invite=="a-b"&&menu.pin=="63","keyboard input");
+        yield return null;Cap("room-keyboard");
+        Click("home");Click("info");yield return null;Cap("release");
+        Click("back");Click("guide");yield return null;Cap("controller-guide");
+        Click("back");Click("fit");yield return null;Cap("calibrate");Click("back");Click("solo");yield return null;
+        Check(menu.page==Page.Squad&&gun.weapon==2,"solo kit");Cap("deployment");
+        bool hard=Array.IndexOf(Environment.GetCommandLineArgs(),"-blackout")>=0;
+        Click("conditions");Check(world.blackout,"select blackout");Cap("blackout-prep");
+        if(!hard){Click("conditions");Check(!world.blackout,"select standard");}
+        Click("gear");yield return null;Cap("armory-panel");
+        Click("pistol");Check(gun.weapon==1,"choose pistol");Click("hide");
+        Position(new Vector3(1.02f,0,-77.546f),Plan.Guns[1]);Sim(34);
+        pilot.r.pose.position=Plan.Guns[1]+new Vector3(0,.176f,-.092f);
+        pilot.r.squeeze=1;Sim(4);pilot.r.squeeze=0;Sim(5);
+        Check(gun.weapon==2,"physical armory pickup");
+        Position(Plan.Base,new Vector3(0,1.496f,-76.48f));Sim(40);yield return null;
+        Cap("armory");
+        if(menusOnly){Debug.Log("HA_MENU_END passed="+checks+" failed="+failed);Application.Quit();yield break;}
+        Position(new Vector3(4.053f,0,-74.81f),Plan.Exit);Sun(true);Sun(false);
+        Check(menu.page==Page.Squad,"door starts prep");
+        Click("deploy");Check(world.phase==Phase.Briefing,"briefing entered");
+        Sim(84);yield return null;Cap("briefing-wide");
+        Check(sound.command.isPlaying,"officer speaking");
+        Position(Plan.Base,new Vector3(-.22f,1.612f,-75.16f));eye.fieldOfView=37;
+        Sim(223);yield return null;Cap("officer");
+        eye.fieldOfView=64;
+        for(int k=0;k<8;k++){Sim(409);yield return null;if(world.phase==Phase.Field)break;}
+        Check(world.phase==Phase.Field,"automatic deployment");Check(gun.weapon==2&&gun.spares==3,"carbine issued");
+        Position(Plan.Arrival,new Vector3(0,1.995f,-2));Sim(49);yield return null;
+        Check(world.blackout==hard,"condition retained");
+        Cap("arrival");
+        if(hard){
+            pilot.r.second=true;Sim();pilot.r.second=false;Sim(17);Cap("lights-out");
+            pilot.r.second=true;Sim();pilot.r.second=false;Sim(17);
+        }Debug.Log("HA_TOUR deployed "+world.time);
+        yield return RunField();
+        Debug.Log("HA_TOUR_END passed="+checks+" failed="+failed);
+        Application.Quit();
+    }
+    Vector3 AimAt(int target){
+        var c=world.beings[target];
+        var pos=c.pos+Y*(target==0?1.41f:.679f);
+        return (pos-pilot.r.pose.position-Y*.022f).normalized;
+    }
+    int Aggressor(){
+        int found=-1;float best=12;
+        for(int j=0;j<4;j++){
+            var enemy=world.beings[j];
+            if(!enemy.Alive||enemy.state==BehaviourState.Stun||j==0&&world.lure!=0)continue;
+            float dist=GroundDistance(pilot.floor,enemy.pos);
+            if(dist<best&&!Physics.Linecast(pilot.p.head,enemy.pos+Y*(j==0?1.483f:.694f),Walls)) {found=j;best=dist;}
+        }
+        return found;
+    }
+    int reload;
+    void AutoArm(){
+        var l=pilot.l;var r=pilot.r;
+        r.first=r.stick=false;r.trigger=l.squeeze=0;
+        if(reload==0&&gun.loaded==0&&gun.spares>0)reload=1;
+        if(reload>0){
+            r.aim=r.pose.rotation=Quaternion.Euler(0,pilot.p.yaw,0);
+            if(reload<=4)r.first=true;
+            else if(reload<15){
+                int slot=gun.reserves[0]>0?0:gun.reserves[1]>0?1:2;
+                l.pose.position=body.slots[slot].position;l.squeeze=1;
+            }else if(reload<45){
+                l.pose.rotation=gun.view.root.rotation;
+                l.pose.position=gun.view.well.position+gun.view.root.rotation*gun.view.withdraw*Mathf.Lerp(.221f,.015f,Mathf.InverseLerp(15,39,reload));
+                l.squeeze=1;
+            }else if(reload>48)r.stick=true;
+            if(++reload>55){reload=0;Check(gun.chamber,"live combat reload");}
+            return;
+        }
+        int j=Aggressor();
+        if(j<0)return;
+        var target=AimAt(j);r.aim=r.pose.rotation=Quaternion.LookRotation(target);
+        if(Vector3.Dot(gun.view.root.forward,target)>.991f)r.trigger=1;
+    }
+    IEnumerator RunField(){
+        string[] shots={"pump-cryo","hatchery-cryo","barn-cryo","lure","contain","extraction"};
+        Vector3[] path={new Vector3(-17.37f,0,.63f),new Vector3(17.11f,0,-4.48f),new Vector3(-1.567f,0,21.71f),new Vector3(4.254f,0,1.334f),new Vector3(4.254f,0,1.334f),new Vector3(-1.03f,0,-20.429f)};
+        for(int step=0;step<path.Length;step++){
+            Vector3 dest=path[step];int task=step<3?step:step==5?4:3;
+            int j=0;Vector3 way=dest;bool captured=false;
+            while(j<2800&&world.phase==Phase.Field){
+                bool done=step<3?world.Cold(step):step==3?world.lure>0:step==4?world.trapped:world.Complete;
+                if(done)break;
+                Vector3 goal=Tasks.Spot(task,world,team);
+                Vector3 p=pilot.floor;
+                bool ready=GroundDistance(p,dest)<.151f;
+                if(!ready){
+                    if(j%12==0||GroundDistance(way,p)<.085f)way=grid.Next(p,dest,.276f);
+                    p=Pilot.Move(p,Vector3.ClampMagnitude(way-p,4.21f/72),1.745f,out bool obstacle);
+                    goal=way+Y*1.51f;
+                }
+                if((goal-(p+Y*1.68f)).sqrMagnitude<.0001f)goal+=Z;
+                if(step==4)goal=Plan.Trap+Y*1.31f;
+                Position(p,goal);
+                pilot.l.first=ready;
+                AutoArm();Sim();
+                if(j%46==0)yield return null;
+                if(ready&&!captured){
+                    yield return null;
+                    Cap(shots[step]);captured=true;
+                }
+                j++;
+            }
+            pilot.l.first=false;pilot.r.trigger=0;
+            Debug.Log("HA_TASK "+step+" time="+world.time.ToString("F1")+" HP="+world.health[Slot]+" rounds="+gun.loaded+" cold="+world.ice+" adult="+world.beings[0].state+" result="+world.phase+" p="+pilot.floor);
+            Check(j<2800&&world.phase!=Phase.Failure,"end to end "+step);
+            if(j>=2800||world.phase==Phase.Failure)break;
+        }
+        yield return null;Sim(24);Cap("debrief");
+        Check(world.phase==Phase.Success,"mission success");
+        if(world.Complete){
+            Click("return");Sim(65);Check(world.phase==Phase.Station&&menu.page==Page.Squad,"replay");
+        }
+    }
+}
+}
+#endif
