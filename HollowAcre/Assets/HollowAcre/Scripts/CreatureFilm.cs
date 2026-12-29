@@ -13,8 +13,8 @@ internal static class CreatureFilm {
     static readonly Vector3 X=Vector3.right,Y=Vector3.up,Z=Vector3.forward;
 
     internal static void Capture(Transform parent,string directory){
-        var tracks=new[]{"Listen","Stalk","Pursuit","Strike","Retch","Impact","Containment"};
-        int[] lengths={122,109,79,101,121,148,116};
+        var tracks=new[]{"Listen","Stalk","Pursuit","Strike","Retch","Impact","Containment","Watch","Withdraw","Doorway","Scent"};
+        int[] lengths={122,109,79,101,121,148,116,154,141,96,128};
         string target=Path.Combine(directory,"Motion3199.bin");
         using(var file=new BinaryWriter(File.Create(target))){
             file.Write(0x41393133); // "319A" little-endian
@@ -33,6 +33,7 @@ internal static class CreatureFilm {
                 var b=new Creature{state=BehaviourState.Listen,pos=Z*15.42f};
                 var relative=Matrix4x4.identity;
                 int step=0;
+                Vector3 objectAt=default;
                 for(int tick=-38;tick<(lengths[k]-1)*2+1;tick++){
                     var state=BehaviourState.Listen;
                     float t=tick*Step;
@@ -70,10 +71,33 @@ internal static class CreatureFilm {
                         state=tick<105?BehaviourState.Lured:BehaviourState.Contained;
                         speed=tick<105?3.86f:0;
                         aim=-2.73f;break;
+                    case 7:
+                        state=tick<30?BehaviourState.Stalk:tick<219?BehaviourState.Watch:BehaviourState.Chase;
+                        speed=tick<30?1.31f:tick<219?0:Min(3.19f,(tick-219)*Step*7.62f);
+                        aim=1.65f*Sin(t*2.82f);break;
+                    case 8:
+                        state=tick<28?BehaviourState.Chase:tick<161?BehaviourState.Withdraw:BehaviourState.Watch;
+                        speed=tick<28?2.48f:tick<126?3.39f:0;
+                        float yaw=tick<28?0:tick<126?153f:0;
+                        b.yaw=MoveTowardsAngle(b.yaw,yaw,Step*252);break;
+                    case 9:
+                    case 10:
+                        int release=k==9?122:184;
+                        state=tick<24?BehaviourState.Chase:tick<release?BehaviourState.Investigate:
+                            k==9?BehaviourState.Chase:BehaviourState.Stalk;
+                        speed=tick<24?2.27f:tick<release?1.215f*(1-Kinetics.Ease((tick-59)/14f)):
+                            Min(k==9?2.81f:1.31f,(tick-release)*Step*7.62f);
+                        aim=k==9?-.84f+.52f*Kinetics.Ease((tick-58)/32f):.057f;
+                        break;
                     }
                     if(state!=b.state)b.Enter(state);
-                    b.age+=Step;b.pos+=Z*(Step*speed);b.speed=speed;
+                    b.age+=Step;b.pos+=Quaternion.Euler(0,b.yaw,0)*Z*(Step*speed);b.speed=speed;
                     b.gaze=b.pos+X*aim+Y*(1.67f+.158f*Cos(t*2.11f))+Z*(k==3?1.63f:4.22f);
+                    if(k==8)b.gaze=b.pos+Quaternion.Euler(0,b.yaw,0)*Z*4.19f+Y*1.67f+X*.87f;
+                    if(k==10&&state==BehaviourState.Investigate){
+                        if(tick==24)objectAt=b.pos+Z*1.977f+X*.058f+Y*.101f;
+                        b.gaze=objectAt;
+                    }
                     s.Tick(b,Step,3.77f+t);
                     if(tick<0||tick%2==1)continue;
                     if(tick==0)relative=Matrix4x4.Translate(-b.pos-Y*Specimen.SurfaceAt(b.pos));

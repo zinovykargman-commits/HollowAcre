@@ -8,15 +8,18 @@ public partial class Operation {
     // Life edges belong to the local operator. A host change, late join or a teammate
     // bleeding out must never replay an attack on this headset.
     DeathEncounter encounter;
+    SurgeonDeath breach;
+    bool Attacking=>world.deep?breach!=null&&breach.Playing:encounter.Playing;
     Action showOutcome;
     Transform debriefShade;
     bool lastAlive;
     int seenRun=-1,seenSlot=-1;
     bool DeathPending=>world.Field&&seenRun==world.run&&seenSlot==Slot&&world.health[Slot]<=0&&
-        (encounter.Playing||lastAlive&&pilot.live);
+        (Attacking||lastAlive&&pilot.live);
     void SetupHorror(Action outcome){
         showOutcome=outcome;
         encounter=new DeathEncounter(transform,eye,sound);
+        evidence=new FieldEvidence(transform);
         var after=Art.Material("Shroud");
         after.color=new Color(.0014f,.0021f,.0021f,.952f);
         after.SetFloat("_Edge",.16f);
@@ -25,30 +28,33 @@ public partial class Operation {
         debriefShade.gameObject.SetActive(false);
     }
     void HorrorTick(float dt){
+        MovementFoley(dt,world,pilot.p,Slot);
         int id=Slot;
-        bool lost=world.phase==Phase.Failure&&world.health[id]<=0&&(!DeathPending||encounter.Closing);
+        bool lost=world.phase==Phase.Failure&&world.health[id]<=0&&(!DeathPending||(world.deep?breach!=null&&breach.Closing:encounter.Closing));
         if(debriefShade.gameObject.activeSelf!=lost)debriefShade.gameObject.SetActive(lost);
         if(!world.Field||seenRun!=world.run||seenSlot!=id){
-            encounter.Stop();
+            encounter.Stop();breach?.Stop();
             seenRun=world.Field?world.run:-1;seenSlot=id;
             lastAlive=world.Field&&world.health[id]>0;
             return;
         }
         bool alive=world.health[id]>0;
         if(alive||!pilot.live){
-            if(encounter.Playing){
-                encounter.Stop();
+            if(Attacking){
+                if(world.deep)breach.Stop();else encounter.Stop();
                 if(world.Complete)showOutcome();
             }
         }else{
             if(lastAlive){
                 if(menu.Visible)menu.Open(Page.Hidden,world);
-                encounter.Begin(world.run,id);
+                int killer=((world.claws>>(3*id))&7)-1;
+                Vector3 source=killer>=0&&killer<4?world.beings[killer].pos:world.beings[0].pos;
+                if(world.deep)breach.Begin(world.run,id);else encounter.Begin(world.run,id,source,killer>0);
                 pilot.l.Pulse(.33f,.079f);pilot.r.Pulse(.39f,.084f);
             }
-            if(encounter.Playing){
+            if(Attacking){
                 ui.Hide();
-                if(encounter.Tick(dt)&&world.Complete)showOutcome();
+                if((world.deep?breach.Tick(dt):encounter.Tick(dt))&&world.Complete)showOutcome();
             }
         }
         lastAlive=alive;
@@ -57,7 +63,7 @@ public partial class Operation {
     // Network arrivals precede controller polling. Keep the pose the shooter
     // still sees until the new snapshot is presented later in the frame.
     static void CarryCreaturePoses(Mission old,Mission current){
-        if(old==null||current==null||old.phase!=Phase.Field||current.phase!=Phase.Field||
+        if(old==null||current==null||old.deep||current.deep||old.phase!=Phase.Field||current.phase!=Phase.Field||
             old.run!=current.run||current.time<old.time||current.time-old.time>.152f)return;
         for(int i=0;i<4;i++){
             var was=old.beings[i];var b=current.beings[i];
@@ -69,12 +75,16 @@ public partial class Operation {
         if(b.Alive&&b.state!=BehaviourState.Contained)b.SampleHitPose(f);
         if(world.phase!=Phase.Field||DeathPending)return;
         Vector3 origin=f.Mouth;
+        if(i==0)signals.Witness(world,team,Slot,origin);
         if(changed&&(events[i]!=-1||b.state==BehaviourState.Emerging)){
-            sound.React(i,b,origin,clock);
+            if(i>0&&b.state==BehaviourState.Emerging)evidence.Hatch(world,i-1,b);
+            sound.React(i,b,origin,clock,i==0?0:world.eggs[i-1].strain);
         }
         sound.TrackMouth(i,origin,f,b.state);
-        if(f.step&&GroundDistance(eye.transform.position,b.pos)<17)
+        if(f.step&&GroundDistance(eye.transform.position,b.pos)<17){
             sound.Claw(f.planted,i==0,Plan.Building(f.planted)>0);
+            if(b.Alive&&b.state!=BehaviourState.Emerging)evidence.Print(world,f);
+        }
     }
 }
 
@@ -92,7 +102,7 @@ internal sealed class DeathEncounter {
     CameraClearFlags flags;
     Color background;
     Texture block;
-    int mask,side=1,deaths;
+    int mask,side=1,deaths,variation;
     float time;
     Vector3 origin;
     Quaternion facing;
@@ -113,13 +123,17 @@ internal sealed class DeathEncounter {
         curtain.gameObject.layer=Layer;
         curtain.gameObject.SetActive(false);
     }
-    public void Begin(int run,int slot){
+    public void Begin(int run,int slot,Vector3 attacker=default,bool low=false){
         Stop();
         Playing=true;
         time=0;
-        side=((deaths++ + run + slot)&1)==0?-1:1;
+        int take=deaths++ + run + slot;
         origin=eye.transform.position;
         facing=eye.transform.rotation;
+        var bearing=Quaternion.Inverse(facing)*Flat(attacker-origin);
+        bool located=attacker!=default&&bearing.sqrMagnitude>.04f;
+        side=located&&Abs(bearing.x)>.18f?(bearing.x<0?-1:1):((take&1)==0?-1:1);
+        variation=low?2:located&&bearing.z<-.14f?1:take%3;
         mask=eye.cullingMask;
         flags=eye.clearFlags;
         background=eye.backgroundColor;
@@ -148,17 +162,35 @@ internal sealed class DeathEncounter {
         float shut=EaseIn(1.112f,1.348f,time)*(1-EaseIn(1.513f,Duration,time));
         shroud.color=new Color(0,0,0,Max(close,shut));
         shroud.SetFloat("_Edge",.45f*EaseIn(0,.125f,time)*(1-EaseIn(1.42f,Duration,time)));
-        if(prev<.383f&&time>=.383f)sound.FinishStrike(side<0?1f:.964f);
+        float cue=variation==1?.428f:variation==2?.332f:.383f;
+        if(prev<cue&&time>=cue)sound.FinishStrike(side<0?1f:.964f,variation,side);
         return false;
     }
     void Pose(float dt){
-        float p=EaseIn(.317f,.635f,time);
+        float p=variation==1?EaseIn(.395f,.659f,time):variation==2?EaseIn(.27f,.56f,time):EaseIn(.317f,.635f,time);
         float recoil=EaseIn(.616f,.804f,time);
         float bite=EaseIn(.922f,1.149f,time);
         float yaw=side*(12-22*p+14*recoil-4*bite);
         float roll=side*(19-35*p+21*recoil-8*bite);
         float distance=1.544f-1.174f*p+.122f*recoil-.151f*bite;
         var offset=new Vector3(side*(.251f-.294f*p+.068f*recoil-.034f*bite),.077f-.102f*p+.058f*recoil-.03f*bite,distance);
+        if(variation==1){
+            // It initially enters from the shoulder that was hit, then
+            // hooks past the nose. Only the actor moves through the arc.
+            float whip=Sin(p*PI);
+            offset.x+=side*(.476f*(1-p)+.096f*whip-.046f*recoil);
+            offset.y+=.265f*(1-p)-.057f*whip;
+            yaw+=side*(14*(1-p)-9*whip);
+            roll+=side*(-36*(1-p)+15*whip+4*bite);
+        }else if(variation==2){
+            // Lower, upward interception. Make a short, uneven second bite.
+            float peck=Sin(EaseIn(.698f,.951f,time)*PI);
+            offset.x+=side*(.194f*(1-p)-.06f*peck);
+            offset.y-=.684f*(1-p)+.074f*peck;
+            offset.z+=.085f*peck;
+            roll-=side*(22*(1-p)+13*peck);
+            yaw+=side*(17*peck-13*(1-p));
+        }
         // A user leaning into the lunge still has clearance from the teeth.
         offset.z=Max(offset.z,.346f+(Quaternion.Inverse(facing)*(eye.transform.position-origin)).z);
         animal.root.SetPositionAndRotation(Vector3.zero,Quaternion.Euler(0,180,0));
@@ -180,7 +212,7 @@ internal sealed class DeathEncounter {
         animal.CloseGrip(origin+facing*Vector3.forward*Max(0,lean.z),facing,time,side);
         animal.Fixate(eye.transform.position,.97f);
         var source=origin+facing*new Vector3(side*-.127f,.146f,.008f);
-        float light=(.027f+.281f*EaseIn(.327f,.458f,time)-.118f*recoil+.071f*bite);
+        float light=(.024f+.278f*EaseIn(.323f,.483f,time)-.105f*recoil+.078f*bite);
         Shader.SetGlobalVector("_EyeLamp",new Vector4(source.x,source.y,source.z,light));
         Shader.SetGlobalVector("_LampAxis",(origin+facing*offset-source).normalized);
         Shader.SetGlobalVector("_LampRight",facing*Vector3.right);

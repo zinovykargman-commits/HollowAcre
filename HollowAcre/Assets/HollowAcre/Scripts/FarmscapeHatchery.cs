@@ -25,6 +25,7 @@ public static partial class Site {
         // Two locations in the line were fitted for brooder bells. Only the
         // southern one is still connected. Its rusting guard surrounds the bulb.
         for(int j=0;j<2;j++){
+            y.Interior(2,j==0?7:0);
             var shade=P(j==0?17.412f:17.764f,j==0?2.645f:2.525f,j==0?-6.43f:2.546f);
             Vector3 A(float d,float h,float z)=>shade+P(d,h,z);
             Casting(y,shade,Y,j==0?"846548":"626054",0,15,
@@ -66,7 +67,9 @@ public static partial class Site {
         y.Rod(P(19.31f,3.372f,.815f),P(19.31f,3.372f,3.528f),.05f,"817764",0);
         y.Wire(P(19.629f,3.258f,-1.81f),P(20.083f,2.788f,-1.441f),.097f,.02f,rubber,7);
         // The blade, spindle and wire guard share the outside fan aperture.
+        y.Interior(2,7);
         Exhaust(y,P(17.482f,2.241f,-8.635f),-X,Y,.818f,-131f);
+        y.Interior(2);
         var rear=P(17.416f,2.416f,4.879f);
         y.Box(rear,P(1.711f,1.486f,.212f),"736e5d",0);
         y.Plane(rear-Z*.108f,-X*1.523f,Y*1.313f,"292b25");

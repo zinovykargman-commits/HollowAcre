@@ -2,7 +2,7 @@ using UnityEngine;
 using static HollowAcre.Art;
 namespace HollowAcre {
 public sealed class RouteGrid {
-    const int W=101,H=105;
+    const int W=113,H=115;
     const float Dx=.5f;
     static readonly Vector3 Y=Vector3.up;
     static readonly int[] directions={-W,W,1,-1,-W-1,-W+1,W-1,W+1};
@@ -13,7 +13,7 @@ public sealed class RouteGrid {
     readonly ushort[] links=new ushort[W*H*8];
     readonly int[] edgeStart=new int[W*H+1];
     int stamp,first,count,destination=-1;
-    static Vector3 Center(int index)=>new Vector3(index%W*Dx-25,0,index/W*Dx-24);
+    static Vector3 Center(int index)=>new Vector3(index%W*Dx-28,0,index/W*Dx-27);
     public RouteGrid(){
         int total=0;
         for(int i=W;i<open.Length-W;i++){
@@ -37,7 +37,7 @@ public sealed class RouteGrid {
         Debug.Log($"HA_GRID {total} reachable floor samples");
     }
     int Cell(Vector3 p){
-        int x=Mathf.Clamp(Mathf.RoundToInt((p.x+25)*2),1,W-2),z=Mathf.Clamp(Mathf.RoundToInt((p.z+24)*2),1,H-2);
+        int x=Mathf.Clamp(Mathf.RoundToInt((p.x+28)*2),1,W-2),z=Mathf.Clamp(Mathf.RoundToInt((p.z+27)*2),1,H-2);
         int k=z*W+x;
         if(open[k])return k;
         int best=-1;float d=float.MaxValue;

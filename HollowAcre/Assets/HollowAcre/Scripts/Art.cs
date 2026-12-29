@@ -107,6 +107,17 @@ public static class Art {
         
         r.motionVectorGenerationMode=MotionVectorGenerationMode.ForceNoMotion;
     }
+    // Never change a skinned renderer's vertex layout after submission.
+    // The two distances share their bones and only one skin is drawn.
+    public static SkinnedMeshRenderer OtherDetail(SkinnedMeshRenderer close,Mesh mesh){
+        Transform t=Node("Distance skin",close.transform.parent,close.transform.localPosition);
+        t.localRotation=close.transform.localRotation;t.localScale=close.transform.localScale;
+        var result=t.gameObject.AddComponent<SkinnedMeshRenderer>();
+        result.enabled=false;result.sharedMesh=mesh;result.sharedMaterial=close.sharedMaterial;
+        result.rootBone=close.rootBone;result.bones=close.bones;
+        result.localBounds=close.localBounds;result.quality=close.quality;
+        Quiet(result);return result;
+    }
     public static MeshRenderer Draw(Transform part,Mesh mesh,Material material){
         var mf=part.gameObject.AddComponent<MeshFilter>();mf.sharedMesh=mesh;
         var mr=part.gameObject.AddComponent<MeshRenderer>();mr.sharedMaterial=material;Quiet(mr);return mr;

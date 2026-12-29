@@ -14,7 +14,7 @@ class Import : AssetPostprocessor {
             arm.name="Android";arm.format=TextureImporterFormat.ASTC_4x4;
             arm.overridden=true;arm.compressionQuality=70;cloth.SetPlatformTextureSettings(arm);return;
         }
-        if(assetPath.EndsWith("Art/Noise.png")){var noise=(TextureImporter)assetImporter;noise.textureShape=TextureImporterShape.Texture2D;noise.sRGBTexture=false;noise.textureCompression=TextureImporterCompression.Uncompressed;noise.wrapMode=TextureWrapMode.Repeat;return;}bool paper=assetPath.EndsWith("Art/Survey.png")||assetPath.EndsWith("Art/Canopy.png");if(!paper&&!assetPath.Contains("HollowAcre/Resources/Surfaces/")) return;
+        if(assetPath.EndsWith("Art/Noise.png")){var noise=(TextureImporter)assetImporter;noise.textureShape=TextureImporterShape.Texture2D;noise.sRGBTexture=false;noise.textureCompression=TextureImporterCompression.Uncompressed;noise.wrapMode=TextureWrapMode.Repeat;return;}bool paper=assetPath.EndsWith("Art/Survey.png")||assetPath.EndsWith("Art/Spillway.png")||assetPath.EndsWith("Art/Canopy.png");if(!paper&&!assetPath.Contains("HollowAcre/Resources/Surfaces/")) return;
         var ti=(TextureImporter)assetImporter;
         ti.sRGBTexture=!assetPath.EndsWith("N.jpg")&&!assetPath.EndsWith("Canopy.png");
         ti.maxTextureSize=paper?2048:1024;ti.filterMode=FilterMode.Trilinear;ti.mipmapEnabled=true;ti.anisoLevel=3;
@@ -32,7 +32,7 @@ class Import : AssetPostprocessor {
         if(!assetPath.Contains("HollowAcre/Resources/Audio/")) return;
         var ai=(AudioImporter)assetImporter;var cfg=ai.defaultSampleSettings;
         cfg.compressionFormat=AudioCompressionFormat.Vorbis;cfg.quality=.75f;
-        cfg.loadType=assetPath.EndsWith("brief.wav")||assetPath.EndsWith("field.wav")?AudioClipLoadType.CompressedInMemory:AudioClipLoadType.DecompressOnLoad;
+        cfg.loadType=assetPath.EndsWith("brief.wav")||assetPath.EndsWith("briefDeep.wav")||assetPath.EndsWith("lineHum.wav")||assetPath.EndsWith("sumpHall.wav")||assetPath.EndsWith("field.wav")?AudioClipLoadType.CompressedInMemory:AudioClipLoadType.DecompressOnLoad;
         ai.defaultSampleSettings=cfg;
     }
 }

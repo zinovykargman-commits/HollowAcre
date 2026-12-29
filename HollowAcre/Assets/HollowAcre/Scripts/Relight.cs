@@ -39,7 +39,7 @@ public sealed partial class Yard {
         }
     }
     Material BindLighting(){
-        string file=root.name.StartsWith("01 /")?"Depot":root.name.StartsWith("02 /")?"Grounds":null;
+        string file=root.name.StartsWith("01 /")?"Depot":root.name.StartsWith("02 /")?"Grounds":root.name.StartsWith("03 /")?"LowWater":null;
         if(file==null)return Art.world;
         byte[] raw=null;
         #if ACRE_QA

@@ -41,19 +41,20 @@ public partial class Review {
             string prefix=weapon==1?"a9":"c4";
             var v=g.view;
             void Take(string n,Vector3 a,Vector3 b,float lens){
-                suit.kit.Show("Helmet",n=="kit"||n=="suit");Aim(a,b,lens,0);Shoot(c,n,1120,773);
+                suit.kit.Show("Helmet",n=="kit"||n=="suit"||n.StartsWith("rig"));suit.kit.Show("Seal",n=="kit"||n=="suit"||n.StartsWith("rig"));Aim(a,b,lens,0);Shoot(c,n,1120,773);
             }
             Take(prefix+"-eye",p.head,p.head+new Vector3(.132f,-.21f,.53f),59);
             Take(prefix+"-detail",v.root.position+new Vector3(-.5f,.14f,.157f),v.root.position+Z*.112f,weapon==1?34:59);
-            if(weapon==2){
+            {
+                string optic=weapon==2?"optic":"pistol-optic";
                 Vector3 lens=v.sight.position;
                 Vector3 viewEye=lens-v.root.forward*.406f;
                 v.Render(v.root.position,v.root.rotation,0,0,0,true,true,viewEye);
                 foreach(int shift in new[]{0,12,64}){
                     var e=viewEye+v.root.right*(shift*.001f);
-                    Take("optic-"+shift,e,e+v.root.forward,18);
+                    Take(optic+"-"+shift,e,e+v.root.forward,18);
                 }
-                Take("optic-slope",viewEye,viewEye+v.root.forward+v.root.right*.016f,18);
+                Take(optic+"-slope",viewEye,viewEye+v.root.forward+v.root.right*.016f,18);
             }
             v.Detail(10);
             Take(prefix+"-world",v.root.position+new Vector3(-.644f,.197f,.151f),v.root.position+Z*.094f,weapon==1?34:54);
@@ -69,8 +70,23 @@ public partial class Review {
                 yield return null;
                 Take("suit",o+new Vector3(-1.41f,1.44f,2.342f),o+Y*.992f,43);
                 Take("kit",o+new Vector3(-.61f,1.58f,1.05f),o+Y*1.464f,41);
+                Take("rig-side",o+new Vector3(-2.12f,1.19f,.165f),o+Y*.94f,49);
+                Take("rig-high",o+new Vector3(1.41f,1.9f,.84f),o+Y*1.411f,31);
+                Take("rig-face",o+new Vector3(.31f,1.617f,.817f),o+Y*1.609f,36);
+                Take("rig-back",o+new Vector3(1.11f,1.29f,-1.91f),o+Y*1.323f,34);
+                Take("rig-legs",o+new Vector3(.356f,.551f,1.44f),o+Y*.503f,41);
+                Take("rig-front",o+new Vector3(.16f,1.1f,2.67f),o+Y*.95f,42);
+                p.headRot=Quaternion.Euler(67,27,0);p.head-=Y*.156f;Animate(46);
+                Take("rig-down",o+new Vector3(1.13f,1.492f,.211f),o+Y*1.456f,38);
+                p.head+=Y*.156f;p.headRot=Quaternion.identity;Animate(28);
                 l.squeeze=0;l.pose.position=o+new Vector3(-.46f,1.079f,.223f);Animate(3);
                 p.headRot=Quaternion.Euler(80,0,0);Animate(24);yield return null;Take("vest",p.head,p.head+new Vector3(0,-1,.176f),84);p.headRot=Quaternion.identity;Animate(24);
+                p.head-=Y*.47f;p.headRot=Quaternion.Euler(21,0,0);
+                var lp=l.pose;var rp=r.pose;
+                l.pose.position-=Y*.424f;r.pose.position-=Y*.453f;Animate(45);
+                Take("rig-crouch",o+new Vector3(1.337f,1.21f,1.76f),o+Y*.712f,42);
+                Take("rig-squat",o+new Vector3(-1.86f,.755f,.092f),o+Y*.673f,46);
+                p.head+=Y*.47f;p.headRot=Quaternion.identity;l.pose=lp;r.pose=rp;Animate(59);
             }
             int old=g.shotId;
             for(int i=0;i<g.capacity;i++){r.trigger=1;Animate(2);r.trigger=0;Animate(13);}

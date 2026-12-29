@@ -5,6 +5,7 @@ namespace HollowAcre {
 public partial class Officer {
     // Gesture accents use seconds from the recorded briefing. Blended hand targets
     // keep torso, elbows and wrists in the same IK solve as the rest of the team.
+    public bool deep;
     PlayerPose BriefPose(Vector3 eye,float time,bool speaking,float dt){
         float t=time;
         float Cue(float start,float arrive,float leave,float end){
@@ -29,14 +30,25 @@ public partial class Officer {
         float warn=Cue(36.19f,36.73f,37.54f,38.12f);
         float twice=Cue(37.68f,38.28f,39.18f,40.12f);
         float mark=Cue(37.95f,38.22f,38.3f,38.53f)+Cue(38.57f,38.83f,38.93f,39.3f);
+        if(deep){
+            // Two victims, a copied transmission, both switches, then the return route.
+            partner=Cue(4,4.62f,5.45f,6.12f);radio=Cue(8.15f,9.02f,12.21f,13.23f);
+            scan=Cue(13.28f,14.08f,15.25f,16.38f);stop=Cue(16.54f,17.08f,18.28f,19.13f);
+            turn=Cue(19.42f,20.39f,26.84f,27.91f);
+            map=Cue(20.11f,21.05f,26.74f,27.61f);east=Cue(21.89f,22.57f,23.66f,24.49f);
+            north=Cue(24.97f,25.94f,26.49f,27.29f);
+            press=Cue(27.94f,28.48f,29.32f,30.22f);push=Cue(28.38f,28.76f,29.05f,29.51f);
+            cold=Cue(31.34f,31.8f,32.82f,33.55f);lure=0;close=0;
+            warn=Cue(33.34f,34.07f,34.82f,35.81f);
+        }
         Vector3 d=eye-stand;
         float gaze=180+Clamp(DeltaAngle(180,Atan2(d.x,d.z)*Rad2Deg),-42,42);
-        float yaw=Lerp(gaze+10*scan-17*partner+4*Sin(.78f*t),108+8*east-3*north,turn);
+        float yaw=Lerp(gaze+10*scan-17*partner+1.22f*Sin(.51f*t),108+8*east-3*north,turn);
         if(heading==0)heading=yaw;
         heading=LerpAngle(heading,yaw,Art.Damp(8,dt));
-        float pitch=5+21*read+8*radio+4*level+10*press+4*mark-9*north+1.1f*Sin(t*1.84f);
-        Vector3 head=stand+new Vector3(.024f*Sin(t*.713f)+.082f*turn-.023f*radio,
-            1.721f+.004f*Sin(t*2.18f)-.03f*read-.038f*press-.019f*twice,
+        float pitch=5+21*read+8*radio+9*press+2*mark-8*north+.28f*Sin(t*1.54f);
+        Vector3 head=stand+new Vector3(.007f*Sin(t*.513f)+.082f*turn-.023f*radio,
+            1.721f+.0017f*Sin(t*1.94f)-.03f*read-.038f*press-.019f*twice,
             -.085f-.043f*read-.048f*press-.036f*twice+.032f*turn);
         Vector3 left=new Vector3(.216f,.999f+.006f*read,-.525f);
         Vector3 right=new Vector3(-.241f,1.156f+.011f*Sin(time*1.36f),-.292f);

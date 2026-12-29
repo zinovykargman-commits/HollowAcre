@@ -61,10 +61,9 @@ public static partial class Site {
             }
             // Yellowed side marker lights, pressed reflectors, door hardware.
             y.Box(A(2.937f,1.778f,s*1.081f),P(.116f,2.106f,.252f),steel,0);
-            y.Box(A(3.044f,1.151f,s*1.084f),P(.156f,.253f,.19f),dark,0);
-            y.Box(A(3.132f,1.143f,s*1.084f),P(.041f,.153f,.142f),s==1?"e44b32":"76392d",rough:s==1?1.1f:.419f);
-            y.Box(A(3.145f,1.257f,s*1.084f),P(.018f,.042f,.132f),"b08751",0);
-            if(s==1)y.Halo(A(3.196f,1.146f,s*1.084f),.768f,"e72c1a",.465f);
+            y.Box(A(3.044f,1.151f,s*.951f),P(.156f,.253f,.19f),dark,0);
+            y.Box(A(3.132f,1.143f,s*.951f),P(.041f,.153f,.142f),"823828",rough:.326f);
+            y.Box(A(3.145f,1.257f,s*.951f),P(.018f,.042f,.132f),"a7783e",0);
             var door=A(3.61f,1.766f,s*1.403f);
             y.Box(door,P(1.394f,1.732f,.099f),"626d5b",3,true,.793f,yaw:s*-21);
             y.Box(A(3.63f,1.064f,s*1.403f),P(1.402f,.079f,.116f),"ba914e",0,yaw:s*-21);
@@ -72,12 +71,13 @@ public static partial class Site {
         }
         y.Box(A(3.436f,.841f,0),P(.793f,.154f,2.569f),Iron,10,true);
         y.Box(A(3.042f,2.762f,0),P(.201f,.113f,2.536f),"52584a",0);
-        EnamelNotice(y,Print.Extraction,A(3.153f,2.706f,0),-90,1.488f,.339f,"3f5146",0,.337f);
         EnamelNotice(y,Print.Recovery,A(.933f,1.965f,1.361f),180,1.764f,.439f,"41453b",0,.166f);
         y.Box(A(3.714f,1.281f,0),P(.382f,.529f,.418f),"424d48",10);
         y.Box(A(3.918f,1.333f,0),P(.046f,.164f,.163f),Mint,rough:1.1f);
         TruckCab(y,o);
         RecoveryBay(y,o);
+        RecoveryLampholders(y,o);
+        y.WireRecovery(o);
     }
     static void TruckCab(Yard y,Vector3 origin){
         Vector3 A(float x,float h,float z)=>origin+P(x,h,z);

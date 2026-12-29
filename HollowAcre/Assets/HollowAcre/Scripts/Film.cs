@@ -137,8 +137,8 @@ public partial class Operation {
         var face=Quaternion.Euler(0,yaw,0);
         var gunQ=face*Quaternion.Euler(9+1.74f*Sin(t*11),1,0);
         var point=pos+face*At(.187f,1.267f+.028f*Sin(t*11),.307f);
-        var h=pos+Y*(1.665f+.034f*Sin(11.87f*t+.62f*who));
-        var look=face*Quaternion.Euler(6*Sin(t*1.28f),12*Sin(t*1.84f+who),0);
+        var h=pos+Y*(1.665f+.0048f*Sin(10.51f*t+.62f*who));
+        var look=face*Quaternion.Euler(1.28f*Sin(t*.97f),7*Sin(t*1.13f+who),0);
         var pp=new PlayerPose{root=pos,height=1.665f,head=h,headRot=look,yaw=yaw,
             gun=2,gunPos=point,gunRot=gunQ,ammo=30,mags=7,
             right=point-Y*.026f,rightRot=gunQ,left=point+gunQ*At(-.021f,.051f,.313f),leftRot=gunQ*Quaternion.Euler(-6,7,69),

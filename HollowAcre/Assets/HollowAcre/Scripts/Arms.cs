@@ -29,8 +29,14 @@ public sealed class GunView {
         pull=m["SlidePull"];action=m["BoltRelease"];ejection=m["Ejection"];sight=m["Sight"];
         muzzle=m["Muzzle"];slideRest=slide.localPosition;boltRest=bolt.localPosition;
         if(!longgun){m.Parent("RearSight","Slide");m.Parent("Sight","Slide");}
-        else dot=Solid(root,"Reflex window",sight.localPosition-Vector3.forward*.0063f,
-            new Vector3(.041f,.0294f,1),"ffffff",1.1f,PrimitiveType.Quad,Art.Material("Reflex"));
+        // Retain the pistol's sliding sight anchor. Both windows are actual
+        // apertures, with the line of sight crossing the game's ray at 15 m.
+        var lens=Art.Material("Reflex");
+        Vector3 aperture=longgun?new Vector3(.041f,.0294f,1):new Vector3(.0257f,.0167f,1);
+        float zero=(muzzle.localPosition.y-root.InverseTransformPoint(sight.position).y)/15f;
+        lens.SetVector("_Lens",new Vector4(aperture.x,aperture.y,zero,longgun?1:0));
+        dot=Solid(sight,"Coated combiner",Vector3.back*(longgun?.0063f:.001f),aperture,
+            "ffffff",1.1f,PrimitiveType.Quad,lens);
         pullLength=longgun?.085f:.038f;removeLength=longgun?.195f:.136f;
         withdraw=longgun?new Vector3(0,-.995f,.10f):new Vector3(0,-.978f,-.208f);
     }
@@ -39,10 +45,10 @@ public sealed class GunView {
         if(longgun){
             bolt.localPosition=boltRest-Vector3.forward*(Mathf.Max(cycle,.985f*charge)*.074f);
             slide.localPosition=slideRest-Vector3.forward*(charge*.085f);
-            Vector3 v=root.InverseTransformPoint(eye)-sight.localPosition;
-            bool inRange=v.z<-.031f&&v.z> -1.4f&&v.x*v.x+v.y*v.y<.0256f;
-            if(dot.gameObject.activeSelf!=inRange)dot.gameObject.SetActive(inRange);
         }else slide.localPosition=slideRest-Vector3.forward*(Mathf.Max(charge,cycle)*pullLength);
+        var v=sight.InverseTransformPoint(eye);
+        bool inRange=v.z<-.022f&&v.z> -1.42f&&v.x*v.x+v.y*v.y<.069f;
+        if(dot.gameObject.activeSelf!=inRange)dot.gameObject.SetActive(inRange);
         lever.localRotation=Quaternion.Euler(Mathf.Clamp01(trigger)*14,0,0);
         m.Show("Magazine",attached);m.Show("Round",hasRounds);
     }

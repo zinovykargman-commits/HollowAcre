@@ -19,10 +19,15 @@ Shader "Acre/Field"
  sampler2D _Print;
  sampler2D _Occluders;
  sampler2D _Footprint;
+ #if defined(ACRE_WEAVE)
+ samplerCUBE _GlassSurvey;
+ #endif
  float4 _EyeLamp, _LampAxis, _LampRight, _ShotPosition, _Emergency;
  float4 _RemoteLamp0,_RemoteLamp1,_RemoteLamp2,_RemoteDir0,_RemoteDir1,_RemoteDir2;
+ #include "BeamCut.cginc"
  float4 _Haze,_SunDir;
- half _Style,_Glow;half4 _Tint;
+ half4 _AcreMains;
+ half _Style,_Glow,_Rime;half4 _Tint;
  struct app {
    float4 pos:POSITION; half3 normal:NORMAL;float4 uv:TEXCOORD0;float4 irradiance:TEXCOORD1;float2 chart:TEXCOORD2;half4 color:COLOR;
    UNITY_VERTEX_INPUT_INSTANCE_ID
@@ -33,11 +38,13 @@ Shader "Acre/Field"
    half4 col:COLOR;half4 light:TEXCOORD3;float2 mapUV:TEXCOORD4;
    UNITY_VERTEX_OUTPUT_STEREO
  };
- half3 spot(float4 from, float4 axis, float3 p){
+ half3 spot(float4 from, float4 axis, float4 reach, float3 p){
    float3 d=p-from.xyz;
    float sq=dot(d,d)+.001;
-   half aim=saturate((dot(d*rsqrt(sq),axis.xyz)-.86)*9);
-   return half3(.83,.89,1.0)*(aim*aim*from.w*2.1/(1+sq*.115));
+   float depth=dot(d,axis.xyz);
+   half aim=saturate((depth*rsqrt(sq)-.86)*9);
+   half open=BeamTransmission(d,axis,reach);
+   return half3(.83,.89,1.0)*(open*aim*aim*from.w*2.1/(1+sq*.115));
  }
  pix vert(app v) {
    pix o;UNITY_SETUP_INSTANCE_ID(v);UNITY_INITIALIZE_OUTPUT(pix,o);UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
@@ -49,6 +56,15 @@ Shader "Acre/Field"
    float3 p=o.world;
    #ifdef ACRE_TERRAIN
      o.light=v.irradiance;
+     // Only the farm opts into circuit codes. Lamp power multiplies the
+     // stationary contribution here, before any of the players' lights.
+     if(v.irradiance.w<-.5){
+       half4 circuit=saturate(1.-abs(v.irradiance.w+half4(1.,2.,3.,4.)));
+       half blackout=dot(circuit,_AcreMains);
+       o.light.rgb*=1.-.937*blackout;
+       o.light.w=.035;
+       o.col.rgb*=1.-.982*blackout*step(.991,v.color.a);
+     }
    #else
      half indoor=step(p.z,-60.0);
      half edge=saturate(max(abs(p.x),abs(p.z+77)*.9)*.15);
@@ -64,9 +80,9 @@ Shader "Acre/Field"
      hangar+=half3(.128,.202,.248)*saturate(o.nor.z)*saturate((p.z+79)*.28);
      o.light=half4(lerp(yard,hangar,indoor),1-indoor);
    #endif
-   [branch] if (_RemoteLamp0.w>0)o.light.rgb+=spot(_RemoteLamp0,_RemoteDir0,p);
-   [branch] if (_RemoteLamp1.w>0)o.light.rgb+=spot(_RemoteLamp1,_RemoteDir1,p);
-   [branch] if (_RemoteLamp2.w>0)o.light.rgb+=spot(_RemoteLamp2,_RemoteDir2,p);
+   [branch] if (_RemoteLamp0.w>0)o.light.rgb+=spot(_RemoteLamp0,_RemoteDir0,_RemoteReach0,p);
+   [branch] if (_RemoteLamp1.w>0)o.light.rgb+=spot(_RemoteLamp1,_RemoteDir1,_RemoteReach1,p);
+   [branch] if (_RemoteLamp2.w>0)o.light.rgb+=spot(_RemoteLamp2,_RemoteDir2,_RemoteReach2,p);
    return o;
  }
  half4 frag(pix i):SV_Target {
@@ -83,20 +99,22 @@ Shader "Acre/Field"
    half ground=1;
    #ifdef ACRE_TERRAIN
     half lightMask=tex2D(_Contact,i.mapUV).r;
+    half2 runoff=0;
     [branch]if(i.tex.z< -3.5){
       // Farm safety glass. The mineral deposits and reinforced mesh stay on
       // the frame while the diffuse view through the pane has binocular depth.
-      float2 pane=w.zy;
+      bool service=abs(n.z)>.65;
+      float2 pane=service?w.xy:w.zy;
       float2 grainUV=pane*float2(.643,.307);
       half2 grain=tex2D(_Tissue,grainUV).gb;
       half streak=tex2D(_Tissue,pane*float2(2.98,.207)).g;
-      float2 room=pane-.834*V.zy/max(.33,abs(V.x));
+      float2 room=pane-.834*(service?V.xy:V.zy)/max(.33,abs(service?V.z:V.x));
       room+=(grain-.46)*float2(.108,.073);
-      half inside=step(0.,w.x*n.x);
+      half inside=service?step(n.z,0.):step(0.,w.x*n.x);
       half pump=step(w.x,0.);
       half away=step(0.,w.z);
-      float center=lerp(-6.53,2.71,away);
-      float2 d=room-float2(center+lerp(-.65,.53,pump),2.68);
+      float center=service?-19.69:lerp(-6.53,2.71,away)+lerp(-.65,.53,pump);
+      float2 d=room-float2(center,service?2.21:2.68);
       d*=float2(.976,2.09);
       half glow=exp2(-dot(d,d));
       half track=smoothstep(.038,.294,abs(frac(room.x*.762+.054*room.y)-.5));
@@ -108,7 +126,8 @@ Shader "Acre/Field"
       half strength=lerp(.34,.951,abs(pump-away));
       half3 diff=half3(.009,.012,.011)+fill*strength*(.17+.57*skyline+.227*track+1.361*glow);
       half3 sky=half3(.008,.015,.021)+half3(.071,.084,.091)*skyline*(.51+.48*track);
-      diff=lerp(diff,sky,inside);
+      half circuit=service?_AcreMains.w:(w.z>10.?_AcreMains.z:lerp(_AcreMains.y,_AcreMains.x,pump));
+      diff=lerp(diff*(1.-.877*circuit),sky,inside);
       diff*=.328+.669*grain.x+.323*grain.y+.325*streak;
       diff*=.61+.39*wire;
       diff*=.63+.37*smoothstep(1.383,1.967,w.y+.19*streak);
@@ -191,8 +210,35 @@ Shader "Acre/Field"
             albedo*=1.-trackMask*(.42+.2*groove);
             mud=max(mud,trackMask*saturate((.56-a)*6.));
          }
+         // Water drains off the sides of the ditch. Keep the peaty banks
+         // damp but stop the sky reflection from climbing over their crowns.
+         half bank=step(23.71,w.x)*step(abs(w.z),26.)*saturate((w.y+.047)*5.82);
+         mud*=1.-.944*bank;
          rough=lerp(rough,.14,mud);
          n=normalize(lerp(n,i.nor,mud*.72));
+         // Farm drainage cut. Low points of the clay hold shallow water.
+         // Keep the edge irregular and move the reflection, not the floor.
+         [branch] if(w.x>23.77 && w.x<27.37 && w.y<-.047 && abs(w.z)<26. && i.nor.y>.73){
+            half pool=saturate((-.093-w.y)*52.+(age.y-.48)*1.611+(a-.51)*1.271);
+            float2 uv=w.xz*float2(1.714,.84)+float2(-.089,.163)*_Time.y;
+            half2 wave=tex2D(_Tissue,uv).gb-.5;
+            // Decorrelate neighbouring drops and leave a pause between rings.
+            // Deriving phase from a fixed patch preserves the same surface
+            // point in both eyes without keeping any screen-space history.
+            float2 cell=w.xz*2.42;
+            float2 key=frac(floor(cell)*float2(.3192,.1813));
+            float id=frac((key.x+4.13)*(key.y+2.48)*6.87);
+            float phase=frac(id+_Time.y*(.843+.81*key.y))*1.36;
+            half2 local=frac(cell)-.5+(half2(frac(id*12.95),frac(id*18.37))-.5)*.347;
+            half radius=length(local);
+            half edge=radius-phase*.302;
+            half ring=(saturate(1.-abs(edge)*27.)-.722*saturate(1.-abs(edge+.061)*24.))*saturate(1.-phase);
+            half3 swell=normalize(half3(wave.x*.274+local.x*ring*1.48,1.,wave.y*.221+local.y*ring*1.48));
+            n=normalize(lerp(n,swell,pool));
+            albedo=lerp(albedo,half3(.019,.021,.017)*(.733+wave.x*.529),pool*.932);
+            rough=lerp(rough,.108,pool);
+            runoff=half2(pool,saturate(ring)*saturate(1.64-radius*3.));
+         }
       }
     }
    #else
@@ -210,6 +256,25 @@ Shader "Acre/Field"
     albedo*=lerp(half3(.79,.78,.75)+detail.r*.33+weave*.11,
       half3(.17,.15,.142)+detail.g*.758+detail.b*half3(.18,.21,.235)+weave*.311+micro.g*.321+micro.b*.178,skin);
     n=normalize(n+half3(detail.r-.5,detail.b-.5,weave-.5)*lerp(.145,.412,skin)*(1-glint*kit*.782));
+    #if !defined(ACRE_WEAVE)
+       // Moisture nucleates on the lower shell first. Break the snow line
+       // up with the shell's pores so the freeze reads in peripheral vision.
+       [branch] if(_Rime>.0001){
+          half pocket=dot(detail,half3(.25,.5,.25))-.5;
+          half2 cell=tex2D(_Tissue,i.tex.xy*float2(4.48,3.54)+pocket*.163).gb;
+          half elevation=i.tex.y*.822+(w.y-.57)*.25;
+          half edge=_Rime*1.395-.214-elevation+.484*pocket+.15*(cell.x-.5)+.12*(weave-.5);
+          half cover=smoothstep(-.063,.066,edge);
+          half fleck=smoothstep(.43,.83,cell.y*.686+micro.g*.314);
+          half cold=cover*(.847+.133*fleck);
+          half mottling=saturate(.434+.92*pocket+.41*cell.x);
+          half3 ice=lerp(half3(.097,.156,.176),half3(.424,.59,.61),mottling);
+          ice+=half3(.084,.117,.132)*(fleck+max(0.,1.-abs(edge)*12.));
+          albedo=lerp(albedo,ice,cold);
+          rough=lerp(rough,.172+.469*fleck,cold);
+          n=normalize(n+half3(cell.x-.5,micro.b-.5,cell.y-.5)*cold*.394);
+       }
+    #endif
     #if defined(ACRE_WEAVE)
        // Woven highlights and scuffs stay on the cloth while the arms move.
        half4 yarn=tex2D(_Ripstop,i.tex.xy*8.4);
@@ -229,8 +294,9 @@ Shader "Acre/Field"
    half f=saturate((aim-.815)*5.6);
    half spill=smoothstep(.847,.982,aim);
    half core=smoothstep(.954,.9987,aim);
-   float u=dot(dl,_LampRight.xyz)/max(.03,dot(dl,_LampAxis.xyz));
-   half blocker=tex2D(_Occluders,float2(.5+u*.56,.5)).r;
+   float invAxis=rcp(max(.03,dot(dl,_LampAxis.xyz)));
+   float2 shadowRay=float2(dot(dl,_LampRight.xyz),dot(dl,cross(_LampAxis.xyz,_LampRight.xyz)))*invAxis;
+   half blocker=tex2D(_Occluders,.5+shadowRay*float2(.56,.61)).r;
    half occlusion=lerp(.035,1,smoothstep(-.42,.16,blocker*40.-sqrt(ls)));
    half cone=(spill*.328+core*.971+.048*f)*_EyeLamp.w*occlusion;
    half lamp=cone*4.25/(1+ls*.047);
@@ -277,6 +343,23 @@ Shader "Acre/Field"
      col+=half3(.009,.015,.022)*rim*kit*(.28+.72*station);
      col+=half3(.042,.021,.012)*kit*station*saturate(n.x*.89+.03)*saturate(rim*1.7+.12);
      col+=half3(.075,.052,.037)*wet*skin*front*lamp*gloss;
+     #if defined(ACRE_WEAVE)
+       // Lens film is the only garment material tagged 15/255. The same
+       // four baked captures serve both eyes. No live reflection camera.
+       [branch] if(abs(i.col.a-.058824)<.0019){
+         half3 rn=normalize(i.nor);
+         half3 ray=reflect(-V,rn);
+         half angle=1.-saturate(dot(V,rn));
+         half lobe=angle*angle;
+         half blur=clamp(.34+.42*dist+1.78*abs(micro.r-.49),.6,3.2);
+         half3 env=texCUBElod(_GlassSurvey,half4(ray,blur)).rgb;
+         half frost=1.-smoothstep(.03,.42,rn.y);
+         half3 film=lerp(half3(1.0,.799,.57),half3(.6,.86,1.02),saturate(2.38*lobe+.146+.12*rn.y));
+         half silver=.63+.238*lobe+.14*(1.-frost);
+         col=col*.55+env*film*silver*(1.-.76*_Emergency.y)+half3(.014,.019,.02)*lobe;
+         col+=half3(.88,.833,.679)*wet*lamp*.063;
+       }
+     #endif
    #endif
    #ifdef ACRE_TERRAIN
     // Broken sky and isolated lamps reflected in shallow water.
@@ -285,6 +368,14 @@ Shader "Acre/Field"
         half fresnel=(.004+.042*rim*rim)*saturate((.45-rough)*3.5)*ground;
         half glare=pow(saturate(dot(reflected,normalize(float3(-.4,4.,13.)-w))),70.);
         col+=(half3(.647,.777,.867)*(.34+.6*saturate(reflected.y*3))+half3(5.1,3.14,1.57)*glare)*fresnel*(1.-.92*_Emergency.y);
+        [branch] if(runoff.x>.001){
+           // The open strip between the poultry house and windbreak catches
+           // more sky than the banks. Only a broken crest catches the lamp.
+           half skyGap=saturate(.091+1.839*reflected.y-.836*abs(reflected.x));
+           half skim=(.012+.079*rim*rim)*(.19+.81*skyGap);
+           half drip=runoff.y*(.017+.021*min(lamp,2.7))*saturate(2.-dist*.329);
+           col+=half3(.567,.718,.81)*(skim+drip)*runoff.x*(.537+.463*ground)*(1.-.912*_Emergency.y);
+        }
     }
    #endif
    col=lerp(col,albedo*_Glow*(1.15+_Emergency.x*.1),luminous);

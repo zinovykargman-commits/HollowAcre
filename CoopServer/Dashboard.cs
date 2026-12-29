@@ -345,7 +345,7 @@ namespace HollowAcre.Server
             Style.Fill(g,Style.Gold,0,0,DesignWidth,3);
             Style.Badge(g,59,51,59,Style.Gold);
             Style.TextAt(g,"HOLLOW ACRE",99,18,260,41,31,Style.Text,true,"Bahnschrift");
-            Style.Small(g,"PC SERVER   /   V1.0.0",101,57,250,Style.Muted);
+            Style.Small(g,"PC SERVER   /   V1.3.0",101,57,250,Style.Muted);
             Color status=s.Online ? Style.Green : Style.Danger;
             Style.Dot(g,Color.FromArgb(44,status),710,40,7);
             Style.Dot(g,status,710,40,3.4f);

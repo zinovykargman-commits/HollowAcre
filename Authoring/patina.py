@@ -11,7 +11,7 @@ from collections import defaultdict
 here=Path(__file__).resolve().parent
 root=here.parent/'HollowAcre'/'Assets'/'HollowAcre'/'Resources'
 args=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
-source=Path(args[0]) if args else None
+source=Path(args[0]) if args and not args[0].startswith('--') else None
 N=40
 samples=[Vector((math.sqrt((i+.5)/N)*math.cos(2.39996323*i),math.sqrt((i+.5)/N)*math.sin(2.39996323*i),math.sqrt(1-(i+.5)/N))) for i in range(N)]
 Z=Vector((0,0,1))
@@ -24,10 +24,14 @@ def bake(dest):
     for _ in range(bc):name()
     stride=36 if not bc else 56
     faces=[];v=[];n=[];attrs=[];joints=defaultdict(list)
-    gear=dest.stem=='Operator';organic=bc>0
+    works=dest.stem in ('Works','WorldWorks')
+    gear=dest.stem=='Operator' or works;organic=bc>0
     for _ in range(pc):
         tag=name();x,y,z,nv,ni=struct.unpack('<3fII',f.read(20))
         offset=Vector((x,y,z))
+        if works:
+            if tag in ('Head1','Coat1'):offset.x+=2.1
+            if tag.startswith(('Bicep.','Hand.','Arm.')):offset.x+=.36 if tag[-1]=='R' else -.36
         if tag.startswith(('Index.','Grip.','Glove.')):offset.x+=1.5 if tag[-1]=='R' else -1.5
         if tag in ('Magazine','Round'):offset.x+=1
         if tag.startswith(('Upper.','Fore.')):offset.x+=.38 if tag[-1]=='R' else -.38
@@ -77,5 +81,8 @@ def bake(dest):
             data[ofs+c]=min(255,round(data[ofs+c]*value))
     dest.write_bytes(data)
     print(dest.name,'mean occlusion',round(sum(shadow)/len(shadow),3),'vertices',len(v),flush=True)
-for obj in ['Art/Operator','Art/Specimen','Art/WorldSpecimen','Arms/Pistol','Arms/Carbine','Arms/WorldPistol','Arms/WorldCarbine']:
+for obj in ['Art/Operator','Art/Works','Art/WorldWorks','Art/Specimen','Art/WorldSpecimen','Arms/Pistol','Arms/Carbine','Arms/WorldPistol','Arms/WorldCarbine']:
+    if '--works-only' in sys.argv and obj not in ('Art/Works','Art/WorldWorks'):continue
+    if '--pistol-only' in sys.argv and obj not in ('Arms/Pistol','Arms/WorldPistol'):continue
+    if '--operator-only' in sys.argv and obj!='Art/Operator':continue
     bake(root/(obj+'.bytes'))

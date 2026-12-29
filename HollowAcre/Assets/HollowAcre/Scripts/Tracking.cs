@@ -151,12 +151,30 @@ public sealed class Pilot {
         }
     }
     public void Warp(Vector3 point,float yaw=0){
+        var from=floor;
+        var old=Turn;
         floor=Flat(point);momentum=Vector3.zero;
+        floor.y=Yard.WalkHeight(floor.x,floor.z);
         turn=yaw-Kinetics.Angle(rawRotation,0);
         bodyAngle=yaw;lastRaw=rawHead;
         p.headRot=Turn*rawRotation;
         p.root=floor;p.head=floor+Y*(rawHead.y>.1f?Mathf.Clamp(rawHead.y+adjust,.25f,2.7f):height);
         p.yaw=bodyAngle;
+        var rotate=Turn*Quaternion.Inverse(old);
+        // The last tracking sample still belongs to the old room on this frame.
+        // Rebase both controllers immediately, including a temporarily lost hand.
+        for(int i=0;i<2;i++){
+            var hand=i==0?l:r;
+            var pos=floor+rotate*(hand.pose.position-from);
+            var q=rotate*hand.pose.rotation;
+            if(Vector3.Distance(pos,p.head)>1.61f||Quaternion.Dot(q,q)<.68f){
+                var heading=Quaternion.Euler(0,yaw,0);
+                pos=p.head+heading*new Vector3(i==0?-.251f:.251f,-.51f,.219f);
+                q=heading*Quaternion.Euler(42,0,0);hand.aim=hand.grip=q;
+            }else{hand.aim=rotate*hand.aim;hand.grip=rotate*hand.grip;}
+            hand.pose=new Pose(pos,q);
+        }
+        p.left=l.pose.position;p.right=r.pose.position;p.leftRot=l.pose.rotation;p.rightRot=r.pose.rotation;
         cam.transform.SetPositionAndRotation(p.head,p.headRot);
     }
     public void Begin(){
@@ -286,7 +304,7 @@ public sealed class Pilot {
             float gap=Mathf.DeltaAngle(bodyAngle,yaw);
             bodyAngle+=gap*Damp(l.axis.sqrMagnitude>.06f?12:Mathf.Abs(gap)>32?9:2.97f,dt);
         }
-        float drop=PhysicalDrop(height,p.head.y,p.headRot);
+        float drop=PhysicalDrop(height,p.head.y-floor.y,p.headRot);
         var heading=Quaternion.Euler(0,Mathf.Abs(look)<.82f?yaw:bodyAngle,0);
         float magnitude=Mathf.Min(1,l.axis.magnitude);
         if(l.clicked&&allowMove&&!gripRelease)running=!running;
@@ -296,7 +314,8 @@ public sealed class Pilot {
         momentum=Vector3.MoveTowards(momentum,wish,dt*(wish.sqrMagnitude>.05f?12.5f:19));
         Vector3 motion=Turn*Flat(delta)+momentum*dt;
         Vector3 old=floor;
-        floor=Move(floor,motion,p.head.y+.09f,out blocked);
+        floor=Move(Flat(floor),motion,p.head.y-floor.y+.09f,out blocked);
+        floor.y=Yard.WalkHeight(floor.x,floor.z);
         p.root=floor;p.head=floor+Y*Mathf.Clamp(rawHead.y+adjust,.23f,2.74f);
         p.yaw=bodyAngle;p.height=height;
         var spin=Turn*Quaternion.Inverse(oldTurn);
@@ -306,6 +325,15 @@ public sealed class Pilot {
         p.leftRot=l.pose.rotation;p.rightRot=r.pose.rotation;
         p.flags=(l.grab?Suit.GripL:0)|(r.grab?Suit.GripR:0)|(l.fire?Suit.TriggerL:0)|(r.fire?Suit.TriggerR:0)|(down?Suit.Down:0);
         cam.transform.SetPositionAndRotation(p.head,p.headRot);
+    }
+    public void Tow(Vector3 from,float dt){
+        // Only translate the tracking origin. Gaze, height and controller
+        // relationships remain physical throughout a rescue.
+        var shift=Vector3.ClampMagnitude(from-p.root,2.76f*dt);
+        if(shift.sqrMagnitude<.000001f)return;
+        momentum=Vector3.zero;floor+=shift;p.root+=shift;p.head+=shift;
+        p.left+=shift;p.right+=shift;l.pose.position+=shift;r.pose.position+=shift;
+        cam.transform.position=p.head;
     }
     public void LateHead(){
         if(!live||simulated||!hmd.isValid)return;

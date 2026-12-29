@@ -5,7 +5,7 @@ namespace HollowAcre {
 // Released gear is simulated by PhysX. The occupied hand uses the same collision
 // hull as an adaptive, critically damped grip, solved on the tracking clock.
 public sealed class GearContact : MonoBehaviour {
-    public Soundscape audioBus;
+    [System.NonSerialized] public Soundscape audioBus;
     public float weight;
     internal PhysicalGear shell;
     void FixedUpdate(){
@@ -23,6 +23,7 @@ public sealed class GearContact : MonoBehaviour {
         last=Time.unscaledTime;
         float gain=Mathf.Clamp(.10f+speed*.109f,.13f,.72f);
         bool hard=speed>1.78f&&Plan.Building(pos)>0;
+        if(speed>1.12f)audioBus.Impact?.Invoke(pos,weight<.9f);
         audioBus.Play(hard?"gearFall":"knock",pos,gain,weight*Random.Range(.94f,1.068f),11);
         if(weight<.9f&&speed>1.54f)heard?.Invoke("knock");
     }
@@ -101,6 +102,7 @@ public sealed class PhysicalGear {
             floor.size=new Vector3(width,.1f,depth);floor.contactOffset=.0012f;
         }
         Pad("Armory floor",new Vector3(0,0,-80),28,27);
+        if(field)parent=field;
         var shape=Yard.SupportMesh();
         if(!shape)return;
         var ground=Node("Terrain support",parent);
@@ -114,6 +116,9 @@ public sealed class PhysicalGear {
                 proxy.enabled=false;break;
             }
         }
+        Pad("Workshop slab",new Vector3(-17.5f,.004f,-17.8f),8.088f,8.092f);
+        Pad("Wash grate",new Vector3(16.8075f,.013f,5.9745f),1.609f,1.247f);
+        Pad("Wash sill",new Vector3(16.8075f,.022f,6.686f),1.609f,.176f);
         Pad("Barn planks",new Vector3(0,.003f,20.25f),16.88f,12.49f);
         Pad("Barn sill",new Vector3(0,.048f,13.664f),4.115f,.354f);
         for(int sign=-1;sign<=1;sign+=2){
@@ -174,6 +179,7 @@ public sealed class PhysicalGear {
             magazine=Add(new Vector3(0,-.038f,.116f),new Vector3(.027f,.155f,.071f));
         } else {
             Add(new Vector3(0,.052f,.045f),new Vector3(.033f,.065f,.198f));
+            Add(new Vector3(0,.095f,-.016f),new Vector3(.032f,.025f,.026f));
             Add(new Vector3(0,-.023f,-.006f),new Vector3(.034f,.115f,.051f));
         }
         body=root.gameObject.AddComponent<Rigidbody>();
@@ -268,8 +274,21 @@ public sealed class PhysicalGear {
         Vector3 ab=b-a;
         Vector3 near=a+ab*Mathf.Clamp01(Vector3.Dot(head-a,ab)/Mathf.Max(.00001f,ab.sqrMagnitude));
         float gap=(near-head).magnitude;
+        // When shouldered, let the stock settle below the cheek. Pushing away
+        // along the stock's normal also moved the aiming eye out of the lens.
+        // Constrain axial travel here, and keep the full guard when swung crosswise.
+        var forward=rot*Z;
+        float aft=Vector3.Dot(a-head,forward);
+        float drop=Vector3.Dot(head-a,rot*Y);
+        bool shoulder=longgun&&aft>-.046f&&drop>.065f&&drop<.156f;
         float min=longgun?.127f:.105f;
-        if(gap<min){
+        if(shoulder){
+            float radial=(a-head-forward*aft).sqrMagnitude;
+            float room=Mathf.Max(.023f,Mathf.Sqrt(Mathf.Max(0,.102f*.102f-radial)));
+            if(aft<room&&radial<min*min){
+                var shift=forward*(room-aft);pos+=shift;center+=shift;
+            }
+        }else if(gap<min){
             Vector3 n=near-head;
             n-=rot*Vector3.up*Mathf.Max(0,Vector3.Dot(n,rot*Y));
             if(n.sqrMagnitude<.00003f)n=rot*Z;

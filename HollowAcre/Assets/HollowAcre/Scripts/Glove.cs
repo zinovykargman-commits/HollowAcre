@@ -8,8 +8,7 @@ namespace HollowAcre {
 // without accumulating three full joint errors when wrist direction changes.
 public sealed class Glove {
     readonly int side;
-    readonly Mesh full;
-    Mesh reduced;
+    SkinnedMeshRenderer reduced;
     public readonly Model model;
     readonly Transform[,] joint=new Transform[5,3];
     static readonly string[] digit={"Index","Middle","Ring","Little","Thumb"};
@@ -33,15 +32,11 @@ public sealed class Glove {
         }
         model.skin.localBounds=new Bounds(Vector3.zero,new Vector3(.39f,.38f,.46f));
         model.skin.quality=SkinQuality.Bone2;
-        full=model.skin.sharedMesh;
     }
     public void Detail(bool far){
-        if(far&&!reduced)reduced=MeshFile.Read(side<0?"Art/WorldGloveL":"Art/WorldGloveR")["Shell"].mesh;
-        var needed=far?reduced:full;
-        if(needed!=model.skin.sharedMesh){
-            model.skin.sharedMesh=needed;
-            model.skin.localBounds=new Bounds(Vector3.zero,new Vector3(.39f,.38f,.46f));
-        }
+        if(far&&!reduced)reduced=Art.OtherDetail(model.skin,MeshFile.Read(side<0?"Art/WorldGloveL":"Art/WorldGloveR")["Shell"].mesh);
+        model.skin.enabled=!far;
+        if(reduced)reduced.enabled=far;
     }
     static float Unit(float x)=>Clamp01(x);
     void Curl(int j, float a,float b,float c,float pitch,float lift=0,float roll=0){

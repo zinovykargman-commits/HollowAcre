@@ -11,7 +11,7 @@ public sealed class Clutch {
     public bool live;
     public Vector3 spot;
     public float left,frost;
-    public int source=-1;
+    public int source=-1,strain;
 }
 [Serializable]
 public sealed class Mission {
@@ -19,7 +19,21 @@ public sealed class Mission {
     public int run,ice,lure,loss,present;
     public float time,gate,extraction,noiseUntil;
     public Vector3 noise;
-    public bool trapped,blackout;
+    public bool trapped,blackout,deep;
+    public int fixtures;
+    public Vector3[] evac=new Vector3[2];
+    public int aided,boarded;
+    public float[] firstAid=new float[2];
+    public int[] escort={-1,-1},towing={-1,-1,-1,-1};
+    public Vector3[] prone=new Vector3[4];
+    public int proneMask;
+    public int pumps=>ice&3;
+    public string Title=>deep?"LOW WATER":"HOLLOW ACRE";
+    public string Case=>deep?"SCP-098":"SCP-3199";
+    public string BriefKey=>deep?"ha-briefed-098":"ha-briefed";
+    public bool Anchored(int i)=>(proneMask&(1<<i))!=0;
+    public bool Towed(int i)=>Anchored(i)&&towing[i]>=0;
+    public Vector3 DownAt(int i,PlayerPose[] team)=>Anchored(i)?prone[i]:team[i].root;
     // The emergency generator has enough capacity for just one compressor.
     public int powered=-1;
     public float[] chill=new float[3],health={100,100,100,100},bleed=new float[4],rescue=new float[4],protect=new float[4];
@@ -28,7 +42,7 @@ public sealed class Mission {
     public Creature[] beings={new Creature(),new Creature(),new Creature(),new Creature()};
     public Clutch[] eggs={new Clutch(),new Clutch(),new Clutch()};
     public float rate,spawnTime,searchAt,alert,panic,patience,barrier,chargeAfter;
-    public int wander,stuns;
+    public int wander,stuns,claws;
     public const float BriefLength=41.45f;
     public int Frozen=>((ice&1)!=0?1:0)+((ice&2)!=0?1:0)+((ice&4)!=0?1:0);
     public bool Complete=>phase==Phase.Success||phase==Phase.Failure;
@@ -41,6 +55,10 @@ public sealed class Mission {
     public bool Cold(int i)=>(ice&(1<<i))!=0;
     public void BeginField(){
         phase=Phase.Field;time=0;spawnTime=21;searchAt=15;patience=20;
+        if(deep){
+            for(int i=0;i<2;i++)evac[i]=LowWater.Workers[i];
+            SurgeonPack.Begin(this);return;
+        }
         // The first patrol can take either side of the pen. Its direction is
         // shared by the squad and doesn't depend on a hidden operator's route.
         wander=run%2==0?0:5;
@@ -56,9 +74,15 @@ public sealed class Mission {
     public static string Format(float t)=>((int)t/60).ToString("00")+":"+((int)t%60).ToString("00");
     public string Objective {
         get{
-            if(Complete)return phase==Phase.Success?"CONTAINMENT SECURE":loss==1?"OPERATOR LOST":"SQUAD DOWN";
+            if(Complete)return phase==Phase.Success?(deep?"EVACUATION COMPLETE":"CONTAINMENT SECURE"):loss==1?"OPERATOR LOST":"SQUAD DOWN";
             if(phase==Phase.Briefing)return "LISTEN TO THE OFFICER";
             if(phase==Phase.Station)return "PREPARE FOR DEPLOYMENT";
+            if(deep){
+                if(pumps!=3)return "START THE PUMPS     "+Frozen+" / 2";
+                if(aided!=3)return "TREAT THE WORKERS     "+Bits(aided)+" / 2";
+                if(boarded!=3)return "ESCORT TO LIFT     "+Bits(boarded)+" / 2";
+                return "STEP INTO THE LIFT";
+            }
             if(ice!=7)return "FREEZE THE NESTS     "+Frozen+" / 3";
             if(lure==0)return "START THE LURE AT THE PEN";
             if(!trapped)return Inside?"CLOSE THE GATE NOW":"DRAW IT INSIDE THE PEN";
@@ -68,7 +92,7 @@ public sealed class Mission {
 }
 [Serializable]
 public struct Command {
-    public int target;
+    public int target,serial;
     public Vector3 pos,dir;
     public int gun;
 }
@@ -76,15 +100,27 @@ public static class Tasks {
     // Targets 0..2 cryo, 3 pen, 4 recovery, 5..8 supplies, 9..12 rescue, 13..15 loose eggs.
     public static Vector3 Spot(int k,Mission w,PlayerPose[] team){
         if(k<0||k>=16)return Vector3.up*100;
+        if(w.deep){
+            if(k<2)return LowWater.Pumps[k];
+            if(k<4)return w.evac[k-2]+Vector3.up*.851f;
+            if(k==4)return LowWater.Exit;
+            if(k<9)return LowWater.Ammo[k-5];
+        }
         if(k<3)return Plan.Stations[k]+Vector3.up*.248f;
         if(k==3)return Plan.Switch;
         if(k==4)return Plan.Truck;
         if(k<9)return Plan.Ammo[k-5];
-        if(k<13)return team[k-9].root+Vector3.up*.79f;
+        if(k<13)return w.DownAt(k-9,team)+Vector3.up*.79f;
         return w.eggs[k-13].spot+Vector3.up*.189f;
     }
     public static bool Available(int k,Mission w,int id){
         if(k<0||k>=16||w.phase!=Phase.Field||w.health[id]<=0)return false;
+        if(w.deep){
+            if(k<2)return !w.Cold(k);
+            if(k<4)return w.pumps==3&&(w.aided&(1<<(k-2)))==0;
+            if(k==4)return w.boarded==3;
+            if(k>=13)return false;
+        }
         if(k<3)return !w.Cold(k);
         if(k==3)return w.ice==7&&!w.trapped;
         if(k==4)return w.trapped;
@@ -102,6 +138,7 @@ public static class Tasks {
     }
     public static float Fraction(int k,Mission w){
         if(k<0)return 0;
+        if(w.deep&&k>=2&&k<4)return w.firstAid[k-2];
         if(k<3)return w.chill[k];
         if(k==3)return w.gate;
         if(k==4)return w.extraction;
@@ -111,6 +148,11 @@ public static class Tasks {
     }
     public static string Prompt(int k,Mission w,int n){
         if(k<0)return "";
+        if(w.deep){
+            if(k<2)return k==0?"HOLD X   /   START WEST PUMP":"HOLD X   /   START EAST PUMP";
+            if(k<4)return k==2?"HOLD X   /   TREAT VOSS":"HOLD X   /   TREAT HALE";
+            if(k==4)return n==w.Count?"HOLD X   /   RAISE LIFT":"INSIDE LIFT    "+n+" / "+w.Count;
+        }
         if(k<3){
             if(w.blackout&&w.powered>=0&&w.powered<3&&w.powered!=k)return "POWER IN USE    /    "+Plan.Names[w.powered];
             return "HOLD X   /   FREEZE "+Plan.Names[k];
@@ -137,19 +179,35 @@ public static class Tasks {
         }
         return slot;
     }
+    public static bool InsideLift(in PlayerPose p){
+        // The moving grille occupies -18.91 .. -18.65. A hand in its
+        // travel must release the interlock even with both boots inside.
+        if(Mathf.Abs(p.root.x)>2.412f||p.root.z< -22.54f||p.root.z> -19.26f)return false;
+        if(p.head.z> -19.094f)return false;
+        return HandSafe(p.left,p.head)&&HandSafe(p.right,p.head);
+    }
+    static bool HandSafe(Vector3 hand,Vector3 head){
+        // Ignore an uninitialised or stale controller outside physical reach.
+        return hand.z< -19.06f||(hand-head).sqrMagnitude>2.56f;
+    }
     public static int Together(Mission w,PlayerPose[] players){
         int n=0;
-        for(int i=0;i<4;i++)if(w.Here(i)&&GroundDistance(Plan.Truck,players[i].root)<4.79f&&w.health[i]>0)n++;
+        for(int i=0;i<4;i++)if(w.Here(i)&&w.health[i]>0){
+            var p=players[i];
+            if(w.deep?InsideLift(p):GroundDistance(Plan.Truck,p.root)<4.79f)n++;
+        }
         return n;
     }
 }
-public class Simulation {
+public partial class Simulation {
     public Mission state;
     public readonly PlayerPose[] team;
-    readonly RouteGrid grid;
+    RouteGrid grid;
+    public void Map(RouteGrid map){grid=map;}
     readonly int[] action={-1,-1,-1,-1};
     readonly float[] expiry=new float[4];
     readonly float[] nextShot=new float[4];
+    readonly int[] received=new int[4];
     readonly float[] pathTime=new float[4];
     readonly Vector3[] waypoint=new Vector3[4],intent=new Vector3[4],lastPos=new Vector3[4];
     readonly float[] pinned=new float[4];
@@ -165,8 +223,10 @@ public class Simulation {
     readonly int[] claims=new int[16],worker=new int[16];
     public Simulation(RouteGrid map,PlayerPose[] list,Mission initial){
         grid=map;team=list;state=initial;
-        if(initial.phase==Phase.Field&&initial.beings[0].state==BehaviourState.Chase){
+        if(initial.phase==Phase.Field&&(initial.beings[0].state==BehaviourState.Chase||
+                initial.beings[0].state==BehaviourState.Investigate)){
             trail=Flat(initial.beings[0].gaze);onTrail=true;observedAt=initial.time-.25f;
+            if(initial.beings[0].state==BehaviourState.Investigate)ResumeSearch(initial.beings[0]);
         }
     }
     public void Control(int i,int k){
@@ -175,7 +235,8 @@ public class Simulation {
     }
     public void ResetSlot(int i){
         state.health[i]=100;state.rescue[i]=0;state.bleed[i]=0;state.ammoWait[i]=0;state.protect[i]=3;
-        action[i]=-1;nextShot[i]=0;sampled[i]=false;pace[i]=Vector3.zero;
+        StopTow(i);
+        action[i]=-1;nextShot[i]=0;received[i]=0;sampled[i]=false;pace[i]=Vector3.zero;
     }
     public void Tick(float dt){
         var w=state;
@@ -192,9 +253,12 @@ public class Simulation {
         }
         TaskTick(dt);
         if(w.Complete)return;
-        EggTick(dt);
-        ObserveSteps(dt);
-        for(int i=0;i<w.beings.Length;i++)Enemy(i,dt);
+        if(w.deep)surgeons.Step(w,team,grid,dt);
+        else{
+            EggTick(dt);
+            ObserveSteps(dt);
+            for(int i=0;i<w.beings.Length;i++)Enemy(i,dt);
+        }
         int up=0,lost=0;
         for(int i=0;i<4;i++)if(w.Here(i)){
             if(w.health[i]>0)up++;
@@ -217,6 +281,24 @@ public class Simulation {
                 w.health[id]=Min(100,w.health[id]+16);action[id]=-1;
             }
         }
+        Carry(dt);
+        if(w.deep)PumpTasks(dt);else FarmTasks(dt);
+        for(int i=0;i<4;i++)if(w.Here(i)&&w.health[i]<=0){
+            if(claims[9+i]>0){
+                w.rescue[i]=Min(1,w.rescue[i]+dt*.387f);
+                if(w.rescue[i]>=1){
+                    w.health[i]=62;w.protect[i]=4.72f;w.bleed[i]=w.rescue[i]=0;w.saved[worker[9+i]]++;StopTow(i);
+                }
+            }else w.rescue[i]=Max(0,w.rescue[i]-dt*.4f);
+        }
+        if((w.deep?w.boarded==3:w.trapped)){
+            bool together=Tasks.Together(w,team)==w.Count;
+            w.extraction=Clamp01(w.extraction+dt*(claims[4]>0&&together?.591f:-1));
+            if(w.extraction>=1)w.phase=Phase.Success;
+        }
+    }
+    void FarmTasks(float dt){
+        var w=state;
         if(w.blackout){
             // A held switch keeps priority. Transfer only on release, disconnect, or a full freeze.
             if(w.powered<0||w.powered>2||claims[w.powered]==0||w.Cold(w.powered)){
@@ -236,14 +318,6 @@ public class Simulation {
                 }
             } else w.chill[j]=Max(0,w.chill[j]-dt*.158f);
         }
-        for(int i=0;i<4;i++)if(w.Here(i)&&w.health[i]<=0){
-            if(claims[9+i]>0){
-                w.rescue[i]=Min(1,w.rescue[i]+dt*.387f);
-                if(w.rescue[i]>=1){
-                    w.health[i]=62;w.protect[i]=4.72f;w.bleed[i]=w.rescue[i]=0;w.saved[worker[9+i]]++;
-                }
-            }else w.rescue[i]=Max(0,w.rescue[i]-dt*.4f);
-        }
         if(!w.trapped&&w.ice==7){
             bool clear=true;
             for(int i=0;i<4;i++)if(w.Here(i)&&Mission.InsidePen(team[i].root,-.247f)){clear=false;break;}
@@ -262,11 +336,6 @@ public class Simulation {
                 }
             } else w.gate=Max(0,w.gate-dt*2);
         }
-        if(w.trapped){
-            bool together=Tasks.Together(w,team)==w.Count;
-            w.extraction=Clamp01(w.extraction+dt*(claims[4]>0&&together?.591f:-1));
-            if(w.extraction>=1)w.phase=Phase.Success;
-        }
         for(int i=0;i<3;i++)if(w.eggs[i].live){
             var c=w.eggs[i];
             c.frost=Clamp01(c.frost+dt*(claims[i+13]>0?1.247f:-.28f));
@@ -280,7 +349,9 @@ public class Simulation {
             for(int j=0;j<3;j++){
                 int k=(j+w.run+w.Frozen)%3;
                 if(w.Cold(k)||w.eggs[k].live||w.beings[k+1].state!=BehaviourState.Inactive)continue;
-                var c=w.eggs[k];c.live=true;c.source=k;c.frost=0;c.spot=Flat(Plan.Stations[k])+Flat(Plan.Stations[k]-Plan.Nests[k]).normalized*.91f;
+                var c=w.eggs[k];c.live=true;c.source=k;c.frost=0;
+                int generation=w.run+k*3+w.Frozen+FloorToInt(w.time*.101f);
+                c.strain=generation%3;c.spot=NestFloor(k,generation);
                 c.left=w.blackout?7.2f:10.4f;break;
             }
             w.spawnTime=w.time+(w.blackout?Max(14,24-w.Count*2):Max(27,42-w.Count*3));
@@ -290,8 +361,7 @@ public class Simulation {
             c.left-=dt;
             if(c.left<=0){
                 c.live=false;
-                var f=w.beings[i+1];f.pos=c.spot;f.hp=49+3*w.Count;f.yaw=180-i*73;f.gaze=Plan.Arrival;
-                f.Enter(BehaviourState.Emerging);pathTime[i+1]=0;
+                Hatching(i,c,w.beings[i+1]);
             }
         }
     }
@@ -345,6 +415,7 @@ public class Simulation {
         return best;
     }
     public static int Trace(Mission w,Vector3 origin,Vector3 direction,float distance,out bool head,out float hit){
+        if(w.deep)return SurgeonPack.Trace(w,origin,direction,distance,out head,out hit);
         hit=distance;head=false;int id=-1;
         for(int j=0;j<4;j++){
             Creature c=w.beings[j];if(!c.Alive||c.state==BehaviourState.Contained)continue;
@@ -395,18 +466,29 @@ public class Simulation {
         }
         return id;
     }
-    public int Shoot(int i,Command command){
+    public int PeerShot(int i,Command command){
+        if((uint)i>=4||command.target!=state.run||command.serial<=received[i])return -1;
+        received[i]=command.serial;
+        return Shoot(i,command,true);
+    }
+    public int Shoot(int i,Command command,bool remote=false){
         Mission w=state;
-        if(!w.Here(i)||w.phase!=Phase.Field||w.health[i]<=0||w.time<nextShot[i]||command.gun<1||command.gun>2)return -1;
+        if(!w.Here(i)||w.phase!=Phase.Field||w.health[i]<=0||command.gun<1||command.gun>2)return -1;
+        // A stalled transport can deliver adjacent shots together. Permit
+        // one early packet, carrying the time forward against the next shot.
+        float cadence=remote?(command.gun==1?.124f:.084f):(command.gun==1?.085f:.044f);
+        if(w.time+(remote?cadence+.0001f:0)<nextShot[i])return -1;
         var pos=command.pos;var normal=command.dir;
         if(!(normal.sqrMagnitude>.878f&&normal.sqrMagnitude<1.143f&&(team[i].head-pos).sqrMagnitude<3.74f))return -1;
         if(Physics.Linecast(team[i].head,pos,Walls,QueryTriggerInteraction.Ignore))return -1;
+        if(w.deep&&SurgeonPack.GateAcross(w,team[i].head,pos))return -1;
         normal.Normalize();
-        nextShot[i]=w.time+(command.gun==1?.085f:.044f);
+        nextShot[i]=Max(nextShot[i],w.time)+cadence;
         w.fired[i]++;w.noise=team[i].root;w.noiseUntil=w.time+7;w.alert=Max(9,w.alert);
         float end=Physics.Raycast(pos,normal,out var wall,55,Walls)?wall.distance:55;
         int target=Trace(w,pos,normal,end,out bool vital,out float d);
         if(target<0)return target;
+        if(w.deep)return SurgeonPack.Hit(w,i,target,command.gun,vital,pos+normal*d);
         var f=w.beings[target];
         float damage=(command.gun==1?21.5f:16.55f)*(vital?2.39f:1);
         f.flinch=Min(1,f.flinch+.581f);
@@ -460,16 +542,21 @@ public class Simulation {
         for(int k=0;k<4;k++)if(w.Here(k)&&w.health[k]>0){
             var p=team[k];var d=Flat(p.root-c.pos);
             float gap=d.magnitude;
-            bool seen=gap<28&&!Physics.Linecast(eye,p.head,Walls,QueryTriggerInteraction.Ignore);
+            bool hidden=gap>2.37f&&UnderBench(p)&&(p.flags&Suit.Torch)==0;
+            bool seen=!hidden&&gap<28&&!Physics.Linecast(eye,p.head,Walls,QueryTriggerInteraction.Ignore);
             bool facing=gap<2.3f||Vector3.Dot(heading,d)>-.187f*gap;
             bool beam=seen&&(p.flags&Suit.Torch)!=0&&Vector3.Dot(p.headRot*Vector3.forward,(eye-p.head).normalized)>.796f;
-            bool low=Kinetics.PhysicalDrop(p.height,p.head.y,p.headRot)>.25f;
+            bool low=Kinetics.PhysicalDrop(p.height,p.head.y-p.root.y,p.headRot)>.25f;
             float motion=pace[k].magnitude;
             float hear=motion<.32f?0:low?3.37f:motion>3.23f?12.22f:6.167f;
             bool heard=gap<hear*(seen?1:.406f);
-            bool noticed=heard||seen&&(beam&&gap<27||facing&&gap<(low?6.43f:13.74f));
+            // Creeping in darkness buys a little space to pass the opening.
+            // A crouch in the light, or a sprint, is still easy to trace.
+            bool quiet=low&&(p.flags&Suit.Torch)==0&&motion<1.24f;
+            float sight=low?(quiet?Mathf.Lerp(4.32f,6.43f,motion/1.24f):6.43f):13.74f;
+            bool noticed=heard||seen&&(beam&&gap<27||facing&&gap<sight);
             float score=gap*(noticed?.79f:seen?1.07f:1.684f)+(c.victim==k?-1.12f:0)+(w.protect[k]>0?5.45f:0);
-            if(n==0)score+=noticed?(beam?-4.86f:-2.76f):23.81f;
+            score+=noticed?(beam?-4.86f:-2.76f):23.81f;
             // Don't change the aim mid-strike just because a friend crossed closer.
             if(c.victim==k&&(c.state==BehaviourState.Windup||c.state==BehaviourState.Strike))score-=100;
             if(score<min){min=score;slot=k;range=gap;visible=seen;detected=noticed;}
@@ -506,6 +593,10 @@ public class Simulation {
         }
         Vector3 direction=Flat(waypoint[i]-f.pos);
         if(direction.sqrMagnitude<.0021f){f.speed=0;return;}
+        // The head anticipates a bend in the trail. This waypoint is already
+        // known to the host and contains no information about hidden players.
+        if(i==0&&f.state==BehaviourState.Stalk)
+            f.gaze=f.pos+direction.normalized*3.524f+up*1.445f;
         Steer(f,waypoint[i],speed>2?252:139,dt);
         float target=speed*Lerp(.49f,1,Clamp01(Vector3.Dot(Quaternion.Euler(0,f.yaw,0)*Vector3.forward,direction.normalized)));
         f.speed=MoveTowards(f.speed,target,dt*7.62f);
@@ -547,7 +638,10 @@ public class Simulation {
             f.speed=0;if(f.age>1.64f)f.Enter(BehaviourState.Inactive);return;
         }
         if(f.state==BehaviourState.Emerging){
-            f.speed=0;if(f.age>1.064f)f.Enter(BehaviourState.Chase);return;
+            f.speed=0;if(f.age>1.064f){
+                f.Enter(!adult&&w.eggs[n-1].strain==1?BehaviourState.Watch:BehaviourState.Chase);
+            }
+            return;
         }
         if(f.state==BehaviourState.Contained) {
             f.speed=0;Steer(f,Plan.Switch,150,dt);
@@ -566,7 +660,10 @@ public class Simulation {
         if(adult){
             bool newSound=w.noiseUntil>w.time&&w.noiseUntil>heardUntil+.001f;
             if(newSound)heardUntil=w.noiseUntil;
-            if(detected&&visible)Remember(player.root,pace[who]);
+            if(detected&&visible){
+                Remember(player.root,pace[who]);
+                lastLook=w.time;
+            }
             else if(newSound)Remember(w.noise,Vector3.zero);
             else if(detected&&w.time>=nextMuffled){
                 // Through a wall it can only localize the next audible step,
@@ -578,7 +675,7 @@ public class Simulation {
         }
         float span=adult?1.986f:1.212f;
         if(f.state==BehaviourState.Stun){
-            f.speed=0;f.gaze=player.head;
+            f.speed=0;if(visible&&detected)f.gaze=player.head;
             if(f.age>(w.blackout?2.04f:solo?3.39f:2.64f)){f.Enter(BehaviourState.Chase);w.alert=Max(w.alert,7);}
             return;
         }
@@ -588,6 +685,7 @@ public class Simulation {
                 if(w.eggs[j].live||w.beings[j+1].state!=BehaviourState.Inactive)continue;
                 var spot=Pilot.Move(f.pos,Quaternion.Euler(0,f.yaw,0)*Vector3.forward*1.52f,.825f,out var b,.228f);
                 var egg=w.eggs[j];egg.spot=spot;egg.live=true;egg.left=10.6f;egg.source=-1;egg.frost=0;
+                egg.strain=(w.run+w.Frozen+f.eventId+j)%3;
                 // Space a passive clutch away from an actual new lay. Don't
                 // remove an egg that the operator has already seen.
                 if(solo)w.spawnTime=Max(w.spawnTime,w.time+22);
@@ -606,14 +704,13 @@ public class Simulation {
         if(f.state==BehaviourState.Strike){
             var dir=Quaternion.Euler(0,f.yaw,0)*Vector3.forward;
             if(f.age<.188f){
-                float travel=StrikeTravel(f.pos,dir,dt*(adult?3.363f:2.46f),adult?1.192f:.612f);
+                float travel=StrikeTravel(f.pos,dir,dt*(adult?3.363f:2.46f),adult?1.525f:.756f);
                 if(travel>0)f.pos=Pilot.Move(f.pos,dir*travel,adult?2.365f:1.15f,out var blocked,adult?.438f:.268f);
             }
-            if(prev<.138f&&f.age>=.138f){
+            if(prev<.259f&&f.age>=.112f){
                 for(int j=0;j<4;j++)if(w.Here(j)&&w.health[j]>0&&w.protect[j]<=0){
-                    var target=team[j];Vector3 d=Flat(target.root-f.pos);
-                    if(d.magnitude>span+.19f||Vector3.Dot(dir,d.normalized)<.278f&&d.magnitude>.517f)continue;
-                    if(Physics.Linecast(f.pos+Vector3.up*(adult?1.53f:.85f),target.head,Walls,QueryTriggerInteraction.Ignore))continue;
+                    if(!Touches(n,f,dir,team[j],span,prev))continue;
+                    w.claws=(w.claws&~(7<<(3*j)))|((n+1)<<(3*j));
                     w.health[j]=Max(0,w.health[j]-(adult?36:16));
                     w.protect[j]=.814f;
                     if(w.health[j]<=0)w.bleed[j]=38;
@@ -623,12 +720,14 @@ public class Simulation {
             return;
         }
         if(f.state==BehaviourState.Recover){
-            f.speed=0;f.gaze=player.head;
+            f.speed=0;if(visible&&detected)f.gaze=player.head;
             if(f.age>(adult?1.416f:.873f))f.Enter(BehaviourState.Chase);
             return;
         }
         f.victim=who;
-        if(!adult||detected&&visible)f.gaze=player.head;
+        if(adult?HuntDecision(f,who,range,visible,detected,dt):BroodWatching(n,f,detected,visible,who,range))return;
+        if(!adult)BroodTrail(n,f,detected,visible,who,range);
+        else if(detected&&visible)f.gaze=player.head;
         else if(onTrail)f.gaze=trail+Vector3.up*1.405f;
         if(adult&&w.time>=w.searchAt){
             w.searchAt=w.time+(w.blackout?19.43f:25.7f);
@@ -636,19 +735,27 @@ public class Simulation {
             for(int j=0;j<3;j++)if(!w.eggs[j].live&&w.beings[j+1].state==BehaviourState.Inactive){open=true;break;}
             if(open&&(range>4.63f||w.ice!=7&&range>3.5f)){f.Enter(BehaviourState.Retch);return;}
         }
-        if(visible&&range<=span&&w.time>4.3f){f.Enter(BehaviourState.Windup);f.speed=0;return;}
+        if(visible&&range<=span&&w.time>4.3f&&SwingRoom(n,f,player)){f.Enter(BehaviourState.Windup);f.speed=0;return;}
         if(!adult){
             if(f.state!=BehaviourState.Chase)f.Enter(BehaviourState.Chase);
-            Run(n,player.root,2.996f+.2f*w.Count,dt);return;
+            Run(n,Flat(f.gaze),2.996f+.2f*w.Count,dt);return;
         }
         if(detected&&f.state==BehaviourState.Chase)w.alert=Max(w.alert,5.5f);
         if(f.state==BehaviourState.Listen){
             f.speed=0;
-            if(detected)Steer(f,player.root,111,dt);
+            if(detected&&visible)Steer(f,player.root,111,dt);
             else if(onTrail)Steer(f,trail,96,dt);
             else{
-                float scan=Sin(1.04f*f.age+1.766f*w.run);
-                f.gaze=f.pos+Quaternion.Euler(0,f.yaw+45*scan,0)*Vector3.forward*3.68f+Vector3.up*(1.46f+.471f*scan);
+                // Sample a corner, then the floor, then the opposite reveal.
+                // The eyes arrive ahead of the neck and hold there.
+                int key=(w.run+f.eventId)%5;
+                float t=f.age+.079f*key;
+                float side=(key&1)==0?1:-1;
+                float sweep=.74f-1.43f*Kinetics.Ease((t-.545f)/.208f)+1.03f*Kinetics.Ease((t-1.318f)/.357f)
+                    -.614f*Kinetics.Ease((t-2.446f)/.196f)+1.04f*Kinetics.Ease((t-3.011f)/.31f);
+                float drop=Kinetics.Ease((t-.422f)/.35f)-Kinetics.Ease((t-1.118f)/.244f);
+                f.gaze=f.pos+Quaternion.Euler(0,f.yaw+side*49*sweep,0)*Vector3.forward*3.68f
+                    +Vector3.up*(1.64f-.871f*drop);
             }
             float pause=w.time<5?4.42f:detected?.702f+(.236f*(w.run%3)):1.44f;
             if(f.age>pause){

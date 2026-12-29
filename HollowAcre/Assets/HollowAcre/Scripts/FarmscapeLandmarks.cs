@@ -135,7 +135,7 @@ public static partial class Site {
     static void WindPump(Yard y){
         // A wind-driven stock-water pump stands on the far side of the ditch,
         // clear of patrol paths. Its blade pack turns as a single rigid mesh.
-        Vector3 o=Rooted(27.71f,15.091f,.269f);
+        Vector3 o=Rooted(30.873f,15.091f,.269f);
         var facing=Quaternion.AngleAxis(62,Y);
         var x=facing*X;var z=facing*Z;
         const float h=15.79f;

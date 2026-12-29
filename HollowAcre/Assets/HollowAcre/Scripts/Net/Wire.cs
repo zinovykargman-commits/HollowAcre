@@ -11,7 +11,7 @@ namespace HollowAcre.Net
 {
     internal static class Wire
     {
-        internal const int Port = 27841, Slots = 4, Version = 1;
+        internal const int Port = 27841, Slots = 4, Version = 2;
         internal const int MaxWorld = 98304, MaxAction = 8192, MaxPacket = 102400;
         internal const int PoseBytes = 160, TimeoutMs = 15000;
         internal const uint Magic = 0x52434148; // HACR

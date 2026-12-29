@@ -7,7 +7,7 @@ namespace HollowAcre {
 internal sealed class EggHandoff {
     const float Start=1.026f, Release=1.386f, Life=10.6f, Gravity=9.81f;
     static readonly Vector3 Full=new Vector3(.186f,.289f,.18f);
-    static readonly Vector3 Narrow=new Vector3(.062f,.113f,.051f);
+    static readonly Vector3 Narrow=new Vector3(.065f,.147f,.054f);
     struct Flight {
         public bool active;
         public int run;
@@ -59,7 +59,9 @@ internal sealed class EggHandoff {
         if(!c.live){f.active=false;return;}
         float elapsed=c.source<0?Life-c.left:Life;
         float floor=Specimen.SurfaceAt(c.spot);
-        float wobble=24*Sin(world.time*11.2f)*InverseLerp(5,0,c.left);
+        float strain=c.strain==1?.363f:c.strain==2?1.17f:1;
+        float rhythm=world.time*(11.2f+.81f*c.strain)+slot*2.14f;
+        float wobble=strain*(17.4f*Sin(rhythm)+5.8f*Sin(1.726f*rhythm))*InverseLerp(5,0,c.left);
         var rest=Quaternion.Euler(5,13.62f*slot,wobble+13);
         var landing=Flat(c.spot)+Vector3.up*(floor+.282f);
         float clearance=0;
@@ -96,7 +98,12 @@ internal sealed class EggHandoff {
             clearance=Max(0,point.y-landing.y);
             var rotation=Quaternion.Slerp(f.turn,rest,Curve(.018f,.974f,u))*Quaternion.Euler(-16*rock,0,9.2f*rock);
             shell.SetPositionAndRotation(point,rotation);
-            var dimensions=Vector3.Lerp(Narrow,Full,Curve(.051f,.973f,u));
+            // The pliable shell springs out of the throat. Its silhouette is
+            // already full-sized through the last half of the fall.
+            float reboundU=Curve(.017f,.543f,u);
+            var dimensions=Vector3.Lerp(Narrow,Full,reboundU);
+            float pulse=Sin(PI*Curve(.312f,.746f,u));
+            dimensions+=new Vector3(.009f,-.012f,.007f)*pulse;
             dimensions.x+=contact*.008f;dimensions.z+=contact*.008f;dimensions.y-=contact*.022f;
             shell.localScale=dimensions;
         }else {

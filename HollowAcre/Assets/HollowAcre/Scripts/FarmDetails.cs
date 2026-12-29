@@ -52,8 +52,11 @@ public static partial class Site {
     }
 
     static void FarmTraces(Yard y){
+        y.Detail(2);
         DyingElm(y,P(7.13f,-.064f,-5.143f));
+        y.Detail(3);
         RedTractor(y,P(-7.715f,.005f,-9.51f));
+        y.Detail(0);
         ServiceDrop(y);
         FarmWeeds(y);
         y.rng=new System.Random(63607);
@@ -61,7 +64,9 @@ public static partial class Site {
         AbandonedRooms(y);
         LastShift(y);
         y.Interior(0);
+        y.Detail(1);
         RecoveryHardware(y);
+        y.Detail(0);
     }
 
     static void RecoveryHardware(Yard y){
@@ -405,7 +410,6 @@ public static partial class Site {
         var end=tip+P(-.054f,-2.004f,.064f);
         y.Rod(end,end+P(.061f,-.107f,0),.033f,Iron);
         y.Rod(end+P(.061f,-.107f,0),end+P(.128f,-.026f,0),.033f,Iron);
-        EnamelNotice(y,Print.Barn,P(3.35f,5.267f,13.677f),0,1.994f,.507f,"704738",1.661f,.317f);
         // Ridge vent with a pitched cap and a thin, off-axis weathervane.
         var c=P(0,9.537f,17.164f);
         y.Box(c+Y*.743f,P(1.722f,1.578f,1.939f),"817667",2,turn:1,step:3);
@@ -482,15 +486,30 @@ public static partial class Site {
                 y.Tube(v+Y*h,v+Y*(h+.348f),.589f,.166f,"907966",10,12);
                 var face=o+P(-3.24f+j*2.622f,2.133f,-7.198f);
                 y.Box(face,P(2.052f,2.05f,.177f),"736953",10,step:3);
-                y.Tube(face-Z*.09f,face-Z*.13f,.924f,.92f,"353830",11,16);
-                for(int r=0;r<5;r++){
-                    var dir=Quaternion.Euler(0,0,r*72)*Y;
-                    var u=Vector3.Cross(dir,Z);
-                    var m=face-Z*.155f;
-                    y.Blade(m+u*.092f,m+dir*.871f-u*.225f,m+dir*.755f+u*.257f,"83796a",true,-Z);
+                y.Tube(face-Z*.09f,face-Z*.13f,.924f,.92f,"252921",11,16);
+                y.Hoop(face-Z*.198f,X*.941f,Y*.941f,.034f,"655d4c",18,4,0);
+                var m=face-Z*.155f;
+                void Vanes(Yard part){
+                    for(int r=0;r<5;r++){
+                        var dir=Quaternion.Euler(0,0,r*72)*Y;
+                        var u=Vector3.Cross(dir,Z);
+                        var a=m+dir*.126f+u*.026f;
+                        var b=m+dir*.176f-u*.128f;
+                        var c=m+dir*.69f-u*.22f-Z*.052f;
+                        var d=m+dir*.612f+u*.153f;
+                        part.Facet(a,b,c,d,"695c4a",0,.812f,.578f,true,(-Z+u*.247f).normalized);
+                        part.Facet(d,c,m+dir*.861f-u*.057f-Z*.027f,m+dir*.769f+u*.221f,"716650",0,.811f,.608f,true,(-Z+dir*.441f).normalized);
+                    }
                 }
+                if(j==0)Vanes(y);else y.Rotor(m,Z,-131,27,Vanes);
                 y.Tube(face-Z*.149f,face-Z*.266f,.225f,.178f,Iron,10,9);
                 for(int r=-3;r<=3;r++)y.Box(face+P(0,r*.245f,-.272f),P(1.894f,.041f,.046f),drab,10,step:2);
+                for(int r=-1;r<=1;r+=2){
+                    var bracket=face+P(.888f*r,0,-.244f);
+                    y.Box(bracket,P(.056f,1.948f,.127f),"6f674e",0,step:2.138f);
+                    y.Rod(bracket+Y*.848f,bracket+P(0,.848f,.125f),.108f,drab,0);
+                    y.Rod(bracket-Y*.848f,bracket+P(0,-.848f,.125f),.108f,drab,0);
+                }
             }
         }
     }

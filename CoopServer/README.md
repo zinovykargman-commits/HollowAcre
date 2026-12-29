@@ -1,4 +1,6 @@
-# Hollow Acre • PC server 1.0.0
+# Hollow Acre • PC server 1.3.0
+
+Use the 1.3.0 APK on every headset and this server on the host PC. Earlier builds cannot share the pump, escort and manual door states. If the room asks for an update, replace the old server folder and update each player before joining.
 
 Host one room for up to four headsets from a Windows 10 or 11 PC. The PC adds no player slot. Keep the dashboard open while you play. You can minimize it.
 

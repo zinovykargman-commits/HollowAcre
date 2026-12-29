@@ -19,6 +19,13 @@ public partial class Operation {
         pilot.simulated=pilot.live=pilot.l.tracked=pilot.r.tracked=true;
         pilot.height=1.68f;pilot.p.height=1.68f;
         pilot.rawHead=Y*1.68f;pilot.Warp(Plan.Base);resetPose();
+        if(Array.IndexOf(args,"-wetproof")>=0){StartCoroutine(WetProof());return;}
+        if(Array.IndexOf(args,"-beamproof")>=0){StartCoroutine(BeamProof());return;}
+        if(Array.IndexOf(args,"-exitproof")>=0){StartCoroutine(EgressProof());return;}
+        if(Array.IndexOf(args,"-glassproof")>=0){StartCoroutine(GlassProof());return;}
+        if(Array.IndexOf(args,"-waterreel")>=0){StartCoroutine(WaterReel(Array.IndexOf(args,"-rushes")>=0));return;}
+        if(Array.IndexOf(args,"-serviceproof")>=0){StartCoroutine(ServiceProof());return;}
+        if(Array.IndexOf(args,"-drainproof")>=0){StartCoroutine(LowProof());return;}
         if(Array.IndexOf(args,"-briefproof")>=0){StartCoroutine(BriefProof());return;}
         if(Array.IndexOf(args,"-paceproof")>=0){StartCoroutine(PaceProof());return;}
         if(Array.IndexOf(args,"-drill")>=0){StartCoroutine(RangeReel(Array.IndexOf(args,"-rushes")>=0));return;}
@@ -179,16 +186,17 @@ public partial class Operation {
     }
     Vector3 AimAt(int target){
         var c=world.beings[target];
-        var pos=c.pos+Y*(target==0?1.41f:.679f);
+        var pos=world.deep?SurgeonPose.Get(c,target).center:c.pos+Y*(target==0?1.41f:.679f);
         return (pos-gun.primary.pose.position-Y*.022f).normalized;
     }
     int Aggressor(){
         int found=-1;float best=12;
         for(int j=0;j<4;j++){
             var enemy=world.beings[j];
-            if(!enemy.Alive||enemy.state==BehaviourState.Stun||j==0&&world.lure!=0)continue;
+            if(!enemy.Alive||enemy.state==BehaviourState.Stun||j==0&&world.lure!=0||world.deep&&enemy.state==BehaviourState.Lured)continue;
             float dist=GroundDistance(pilot.floor,enemy.pos);
-            if(dist<best&&!Physics.Linecast(pilot.p.head,enemy.pos+Y*(j==0?1.483f:.694f),Walls)) {found=j;best=dist;}
+            var centre=world.deep?SurgeonPose.Get(enemy,j).center:enemy.pos+Y*(j==0?1.483f:.694f);
+            if(dist<best&&!Physics.Linecast(pilot.p.head,centre,Walls)) {found=j;best=dist;}
         }
         return found;
     }

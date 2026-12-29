@@ -88,10 +88,13 @@ public partial class Operation {
                     eyeTarget=Blend(eyeTarget,lay-Y*.14f,1.96f,2.652f);
                     eyeTarget=Blend(eyeTarget,hold+Z*.087f,3.601f,4.28f);
                 }else{
-                    var point=P(.071f,1.415f,rifle?.414f:.489f);
                     int which=rifle?0:2;
                     var plate=Range.Position(which);
-                    var forward=Quaternion.LookRotation(plate-point-Y*(rifle?.099f:.063f));
+                    // Record through the sight window. Place the controller by
+                    // the authored combiner offset, with its normal recoil left live.
+                    var forward=Quaternion.LookRotation(plate-head+Y*(rifle?.044f:.028f));
+                    var offset=v.root.InverseTransformPoint(v.sight.position);
+                    var point=head+forward*(Z*(rifle?.382f:.483f)-offset);
                     var loadPoint=P(.096f,1.323f,.372f);
                     var busy=Band(t,5.887f,6.493f,9.4f,10.121f);
                     var nested=face*Quaternion.Euler(-1,-8,rifle?17:21);
@@ -99,7 +102,7 @@ public partial class Operation {
                     weaponHand=Blend(P(.146f,1.203f,.361f),point,4.407f,5.181f);
                     weaponHand=Vector3.Lerp(weaponHand,loadPoint,busy);
                     aim=Tilt(face*Quaternion.Euler(25,3,5),reloadPose,4.39f,5.099f);
-                    var off=weaponHand+aim*(rifle?At(-.006f,.058f,.31f):At(-.045f,-.017f,.037f));
+                    var off=weaponHand+aim*(rifle?At(-.001f,.057f,.31f):At(-.045f,-.017f,.037f));
                     var rack=v.pull.position;
                     var well=v.well.position;
                     var inlet=well+v.root.rotation*v.withdraw*(v.removeLength+.083f);
@@ -140,6 +143,11 @@ public partial class Operation {
                 string desc=(rifle?"C4 ":"A9 ")+step;
                 if(step==70||step==236)Check(gun.weapon==id&&gun.inHand,desc+" grip in hand");
                 if(step==199)Check(gun.onGround&&gun.rig.body.position.y>.946f,desc+" table release");
+                if(step==332||step==624){
+                    var pupil=v.sight.InverseTransformPoint(eye.transform.position);
+                    Debug.Log($"HA_DRILL_OPTIC {desc} axial={pupil:F5}");
+                    Check(Abs(pupil.x)<.011f&&Abs(pupil.y)<.007f&&pupil.z<-.32f,desc+" pupil within window");
+                }
                 if(step==336)Check(gun.supporting&&gun.chamber,desc+" lined up");
                 if(step==341)Check(weather.LiveGas>0&&gun.loaded<gun.capacity,desc+" live shot");
                 if(step==374)Check(weather.LiveGas==0,desc+" gas disperses");

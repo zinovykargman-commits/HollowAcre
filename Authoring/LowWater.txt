@@ -1,0 +1,174 @@
+LOW WATER
+Cinder Vale Pumping Station No. 6
+=================================
+
+The municipal pumping station lies under the rail bridge. Flood control
+has failed. The duty board beside the lift still shows two workers on
+shift. Their numbered lockers, protective clothing, abandoned tools and
+the trail near the pump record where the shift went wrong.
+
+Use the LowWater partials in HollowAcre/Assets/HollowAcre/Scripts. The
+station has its own Yard root named "03 / Low Water". Keep that prefix
+when changing the station name. It selects the station light map and
+the underground light falloff in Relight and Yard.
+
+Floor plan and interactions
+---------------------------
+
+Distances are metres. The freight lift opens toward increasing Z.
+The pump hall runs between X -9 and 9, from Z -10 to 12. At Z -16
+the lift bay opens into the low transverse pipe gallery. Doors at
+X -14, 0 and 14 connect the gallery to the intake, main hall and
+relay room. Each side has two further connections to the hall.
+The change room, north return and clarifier lie past Z 12 and share
+a cross passage along Z 19.6. Keep that passage and both side routes
+open for the escort and the pack.
+
+  Location                Position X, Y, Z          Approach from
+  West intake             -14, 1.11, -2             south
+  East relay               14, 1.11,  4             south
+  P. Voss                 -14, 0,    17             south
+  D. Hale                  14, 0,    18             south
+  Lift resupply            -3, 0.98,-17             south
+  Intake resupply         -19, 0.98, -7             east
+  Relay resupply           19, 0.98,  1             west
+  Return resupply           0, 0.98, 21             south
+  Lift call button         -2.22, 1.25, -20.4       east
+
+Ground is Y 0. The cargo deck is 44 mm above the concrete. Reuse the
+same dimensions for the visible sill, the layer 10 loose-gear collision
+and LowWater.Grade. Solid walls, machinery and railings use layer 8.
+The water starts 122 mm deep. One pump lowers it to 57 mm. Both return
+it to a broken film at 3 mm. The rate is 21 mm per second. LowWater.Tick
+reads the two power bits. Call Progress before Tick for local control
+travel. Wake takes a contact position and intensity. Walking already
+drives the local footfalls. SurfaceAt samples both wave phases in world
+space. DepthAt subtracts the deck height at XZ and returns zero outside
+the station or when the water is at most 6 mm deep.
+
+Starting a pump
+---------------
+
+A rising power bit starts the motor, releases air and opens the pressure
+bleeder. Current peaks first. The discharge gauges follow the pressure
+rise. The local relief runs from about 0.18 to 1.08 seconds, coughs again
+near 1.34 seconds and leaves a flow over the strainer which slows to rest
+at 4.14 seconds. The spray falls under gravity. Its impacts drive ripples.
+The piece of torn workwear on the intake side pivots about one trapped
+edge, then the current pulls it over the slots. The motor fan continues
+turning behind its guard. The two pumps have independent timers.
+
+Call Reset when switching operations. The first Tick after a reset uses
+the supplied pump mask as an existing condition. A late join therefore
+shows the settled machines and water level without replaying the purge.
+
+The four small meter pivots use Yard subgroups 106 to 109. The folded
+lift uprights use 110. Keep these groups separate from the wall batches.
+The original folded silhouette and gauge geometry remain in the lighting
+and cubemap passes. InstallGauges, AssembleLift and FitScrap add their
+moving parts after these passes and before the indoor visibility survey.
+
+Freight lift
+------------
+
+The front of the lift is at Z -18.77. LiftClosure takes the current
+extraction fraction from the operation. GateHalfWidth gives the matching
+clear opening either side of X 0. It runs from 2.133 m with the gates
+folded to zero with the two leaves together. The simulation checks the crew,
+hands and passengers. The paired leaves come together at 0.86. The bolt
+moves 118 mm between 0.89 and 0.986. Release reverses that sequence. The
+grille has no blocking collider. Reset returns the leaves to the pockets.
+
+Five rails per leaf carry two tiers of steel links. A spacing change
+changes the vertical distance between pins, preserving the length of all
+32 moving crossbars. The bolt head and linkage project toward the cabin.
+Keep hands behind Z -19.06 while the lift is closing. The completed
+grille uses the same renderer as the folded uprights. Its vertex buffer
+updates only when the extraction fraction changes.
+
+Visibility
+----------
+
+LowWaterSight projects the thirteen doorways from the tracked head centre.
+Both eyes keep the same visible groups. Only stationary architecture and
+its attached equipment may be culled. Moving scenery uses a conservative
+bound. The colliders, characters and mission state remain active. Update
+the gate list whenever a wall opening changes. Keep all light-map face
+centres and the order of those faces the same at both detail settings.
+
+Rebuilding the art
+------------------
+
+Run the PowerShell commands below from the source root on Windows. The
+artwork uses the two bundled typefaces. Keep the existing import settings
+for the 2048 by 1024 GaugePlate image. The offline Python scripts require
+NumPy, SciPy and embreex. GaugeWear creates the single-channel masks used
+for moisture, scuffed paint, sediment and local damage.
+
+  $res = "HollowAcre/Assets/HollowAcre/Resources"
+  $art = (Resolve-Path "$res/Art").Path
+  $dir = New-Item -ItemType Directory -Force -Path ".artwork/station"
+  $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+  & $csc /nologo /r:System.Drawing.dll /out:.artwork\GaugePlate.exe .\Authoring\GaugePlate.cs
+  & .\.artwork\GaugePlate.exe "$art/GaugePlate.png" "$res/Type"
+  python Authoring/GaugeWear.py "$art"
+
+Build a full desktop QA player using HollowAcre.EditorTools.Build.Qa
+after changing source, shaders or the printed page. The following
+capture needs a graphics device. The desktop test enters Low Water
+through the same selection and dispatch flow used by the game.
+
+  $env:ACRE_REDUCED = "0"
+  $env:ACRE_ART = $art
+  $env:ACRE_SHOTS = $dir.FullName
+  $env:ACRE_BAKE = "1"
+  $env:ACRE_DRAIN_CAPTURE = "0"
+  $player = (Resolve-Path ".\playtest\HollowAcre.exe").Path
+  $flags = @("-drainproof", "-force-d3d11", "-screen-fullscreen", "0", "-noaudio")
+  $proc = Start-Process -FilePath $player -ArgumentList $flags -WindowStyle Hidden -PassThru -Wait
+  if ($proc.ExitCode -ne 0) { throw "Station geometry capture failed" }
+  python Authoring/relight.py "$env:ACRE_SHOTS" LowWater
+  python Authoring/LowWaterSilt.py "$env:ACRE_SHOTS" "$art"
+
+The first run writes the station mesh, fixture data and chart centres
+to LowWater.dat. The baker writes LowWater.bytes with a chart lookup
+and an R8 contact atlas. LowWaterSilt.bytes is a 1024 by 1024 RG map
+of contact and staining. Rebuild the reflections after both light maps
+are in place. ACRE_ART lets the QA build read the new map files directly.
+Use the entire Resources/Art folder here. An incomplete copy can leave
+resupply labels using compressed imports and change the cubemap checksum.
+
+  $env:ACRE_BAKE = "0"
+  $env:ACRE_DRAIN_CAPTURE = "1"
+  $proc = Start-Process -FilePath $player -ArgumentList $flags -WindowStyle Hidden -PassThru -Wait
+  if ($proc.ExitCode -ne 0) { throw "Station reflection capture failed" }
+  $sky = Get-Item -LiteralPath (Join-Path $env:ACRE_SHOTS "LowWaterSky.bytes")
+  if ($sky.Length -ne 3932172) { throw "Incomplete station reflection capture" }
+  Copy-Item -LiteralPath $sky.FullName -Destination "$art/LowWaterSky.bytes" -Force
+  $env:ACRE_DRAIN_CAPTURE = "0"
+  Remove-Item -LiteralPath Env:ACRE_ART
+
+LowWaterProbes isolates the building during capture. The resulting file
+holds ten RGBA cubemaps with 128-pixel faces. The water, particles, actors,
+light halos and moving fan blades are excluded. The water shader projects
+each eye ray into the room. In the three rooms facing the fan, a moving
+seven-blade profile follows the actual spindle over the static diffuser.
+No runtime capture cameras are needed on the headset.
+
+Verification
+------------
+
+Rebuild the desktop player and run -drainproof with ACRE_REDUCED at 0
+and 1. Check the station log for matching HA_BAKE counts, LOW_SILT 1024,
+HA_LOW_WATER 10/10 and HA_LOW_END failed=0. Compare the view out of the
+lift, both sides of all thirteen openings, the two starter buttons at
+rest and under load, the water before and after drainage, the service
+passage behind the settling tank and the return trip to the lift. Repeat
+with -blackout. Inspect moving ripples and the overhead fan from the
+main aisle, including a crouched view. Start each pump, step back and
+check the movement of its needle, relief arm and the falling water above
+the slotted floor drain. Check the lift from inside at standing height
+and near the floor. Release the switch during the closing stroke, then
+hold it through the bolt movement. Confirm the clearance after returning
+to the armory and deploying again. Actual stereo comfort, controller
+reach and sustained performance still need to be checked in a headset.

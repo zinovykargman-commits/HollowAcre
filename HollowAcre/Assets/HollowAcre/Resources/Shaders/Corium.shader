@@ -11,6 +11,7 @@ Shader "Acre/Corium" {
  #pragma target 3.5
  #pragma multi_compile_instancing
  #include "UnityCG.cginc"
+ #include "BeamCut.cginc"
 
  sampler2D _Corium;
  sampler2D _Occluders;
@@ -34,12 +35,12 @@ Shader "Acre/Corium" {
     half3 bounce:TEXCOORD3;
     UNITY_VERTEX_OUTPUT_STEREO
  };
- half flash(float4 origin,float4 axis,float3 world,half3 normal){
+ half flash(float4 origin,float4 axis,float4 reach,float3 world,half3 normal){
     float3 ray=world-origin.xyz;
     float sq=dot(ray,ray)+.005;
     half3 dir=ray*rsqrt(sq);
     half facing=saturate((dot(dir,axis.xyz)-.85)*8.14);
-    return facing*facing*origin.w*saturate(.263-.737*dot(normal,dir))*2.13/(1.+.112*sq);
+    return BeamTransmission(ray,axis,reach)*facing*facing*origin.w*saturate(.263-.737*dot(normal,dir))*2.13/(1.+.112*sq);
  }
  SkinSample vert(SkinVertex v){
     SkinSample o;
@@ -60,9 +61,9 @@ Shader "Acre/Corium" {
     o.bounce=(night+farm+half3(.099,.123,.162)*moon)*(1.-.819*_Emergency.y);
     o.bounce+=half3(.362,.481,.633)*(_Emergency.x*roof);
     half distant=0;
-    [branch]if(_RemoteLamp0.w>0)distant+=flash(_RemoteLamp0,_RemoteDir0,p,o.normal);
-    [branch]if(_RemoteLamp1.w>0)distant+=flash(_RemoteLamp1,_RemoteDir1,p,o.normal);
-    [branch]if(_RemoteLamp2.w>0)distant+=flash(_RemoteLamp2,_RemoteDir2,p,o.normal);
+    [branch]if(_RemoteLamp0.w>0)distant+=flash(_RemoteLamp0,_RemoteDir0,_RemoteReach0,p,o.normal);
+    [branch]if(_RemoteLamp1.w>0)distant+=flash(_RemoteLamp1,_RemoteDir1,_RemoteReach1,p,o.normal);
+    [branch]if(_RemoteLamp2.w>0)distant+=flash(_RemoteLamp2,_RemoteDir2,_RemoteReach2,p,o.normal);
     o.bounce+=half3(.763,.867,.959)*distant*(1.-_LastSight);
     return o;
  }
@@ -86,15 +87,18 @@ Shader "Acre/Corium" {
     float3 tangent=perpY*tx.x+perpX*ty.x;
     float3 bitangent=perpY*tx.y+perpX*ty.y;
     float scale=rsqrt(max(dot(tangent,tangent),dot(bitangent,bitangent))+1e-18);
-    half2 relief=(root.gb-.5)*.427+(pore.gb-.5)*.277;
+    half2 relief=(root.gb-.5)*.397+(pore.gb-.5)*.238;
     half3 delta=(tangent*relief.x+bitangent*relief.y)*scale;
     N=normalize(N+delta*(.4+.6*translucent)*(1.-.712*glaze));
     half blood=saturate((root.a-.609)*2.65+(pore.a-.561)*.543)*translucent;
     half vein=saturate((.439-root.a)*2.53+(.518-pore.a)*.435)*translucent;
-    half grade=clamp(1.+(root.r-.538)*1.29+(pore.r-.534)*.868,.226,1.43);
+    half grade=clamp(1.+(root.r-.538)*1.13+(pore.r-.534)*.663,.288,1.394);
     half3 tissue=i.tint.rgb*lerp(.988,grade,.31+.69*translucent);
-    tissue*=1.-half3(.09,.573,.443)*blood;
-    tissue*=1.-half3(.521,.364,.195)*vein;
+    // On thin, dark tissue the branches merge into the underlying bruise.
+    // Keep the capillaries clearer on the stretched, lighter surfaces.
+    half blush=saturate(.312+2.57*tissue.g+.21*root.r);
+    tissue*=1.-half3(.09,.561,.431)*(blood*blush);
+    tissue*=1.-half3(.521,.381,.202)*(vein*blush);
     half damp=saturate(.196+(pore.r-.5)*.79+(.478-root.r)*.871+glaze*.845);
     // Reflective points are embedded in the iris and fall off at grazing angles.
     half nv=saturate(dot(N,V));
@@ -105,7 +109,8 @@ Shader "Acre/Corium" {
     half3 L=-tracer*rsqrt(d2);
     half aim=dot(-L,_LampAxis.xyz);
     float u=dot(tracer,_LampRight.xyz)/max(.03,dot(tracer,_LampAxis.xyz));
-    half blocker=tex2D(_Occluders,float2(.5+u*.56,.5)).r;
+    float v=dot(tracer,cross(_LampAxis.xyz,_LampRight.xyz))/max(.03,dot(tracer,_LampAxis.xyz));
+    half blocker=tex2D(_Occluders,float2(.5+u*.56,.5+v*.61)).r;
     half clear=lerp(.034,1.,smoothstep(-.42,.16,blocker*40.-sqrt(d2)));
     half beam=smoothstep(.85,.983,aim)*.325+smoothstep(.953,.998,aim)*.927+.066*saturate((aim-.78)*5.);
     half lamp=beam*_EyeLamp.w*clear*3.863/(1.+d2*.049);
@@ -131,7 +136,14 @@ Shader "Acre/Corium" {
     visible+=half3(.43,.634,.823)*(.028+.114*damp)*(edge+.45*fresnel*fresnel)*(1.-.944*lining)*(1.-.856*_Emergency.y)*saturate(.31+7.*tissue.r);
     half eye=step(.993,rough);
     half3 shine=lerp(half3(.039,.031,.018),i.tint.rgb,saturate(nv*nv*1.413));
-    visible=lerp(visible,shine*(.457+min(2.11,lamp*1.694))*(.856+.261*pore.r),eye);
+    // The milky reflector flashes back toward the light source. A narrow,
+    // offset highlight on the black cornea survives a glance to the side.
+    half returned=saturate(dot(V,L));
+    returned*=returned;
+    half retina=.173+min(2.58,lamp*(.17+1.712*returned*returned));
+    visible=lerp(visible,shine*retina*(.951+.12*pore.r),eye);
+    half cornea=1.-smoothstep(.087,.112,rough);
+    visible+=half3(.93,.957,.99)*cornea*lamp*tight*tight*.714;
     float fog=(1-exp2(-max(0.,dist-2.)*_Haze.w*(1.39-.52*saturate(w.y*.31))));
     fog=saturate(fog*(.67+.48*smoothstep(12.,44.,dist)));
     visible=lerp(visible,_Haze.rgb*(.87+.23*max(0.,N.y))*(1.-.82*_Emergency.y),fog);

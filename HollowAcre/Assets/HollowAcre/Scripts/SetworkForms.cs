@@ -31,6 +31,7 @@ public sealed partial class Yard {
     // Sweep a continuous normal around the bends of cables, guard hoops and pipes.
     public void Hose(Vector3[] path,float radius,string color,int sides=6,int tex=-1,float rough=.558f,float end=1){
         if(path.Length<2)return;
+        if(farmPlot&&Art.Quest2&&!singleBatch&&radius<.032f)sides=Mathf.Min(sides,radius<.012f?4:5);
         var batch=Choose(path[path.Length/2]);
         var ink=Pigment(color,rough);
         var old=(path[1]-path[0]).normalized;
@@ -66,6 +67,10 @@ public sealed partial class Yard {
         Hose(p,r,color,sides,tex);
     }
     public void Hoop(Vector3 center,Vector3 u,Vector3 v,float thickness,string col,int count=16,int sides=5,int tex=-1,float start=0,float arc=360){
+        if(farmPlot&&Art.Quest2&&!singleBatch&&thickness<.024f){
+            float span=Mathf.Max(u.sqrMagnitude,v.sqrMagnitude);
+            if(span<.184f)count=Mathf.Min(count,span<.0081f?8:span<.0324f?10:14);
+        }
         var p=new Vector3[count+1];
         for(int j=0;j<=count;j++){
             float a=Mathf.Deg2Rad*(start+arc*j/count);p[j]=center+Mathf.Cos(a)*u+Mathf.Sin(a)*v;

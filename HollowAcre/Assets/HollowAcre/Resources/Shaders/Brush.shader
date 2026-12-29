@@ -13,11 +13,13 @@ Shader "Acre/Brush"
             #pragma target 3.5
             #pragma multi_compile_instancing
             #include "UnityCG.cginc"
+ #include "BeamCut.cginc"
             sampler2D _MainTex, _Tissue, _Occluders;
             float4 _EyeLamp, _LampAxis, _LampRight, _ShotPosition, _Emergency;
             float4 _RemoteLamp0, _RemoteLamp1, _RemoteLamp2;
             float4 _RemoteDir0, _RemoteDir1, _RemoteDir2;
             float4 _Haze, _SunDir;
+            half4 _AcreMains;
             struct vin {
                 float4 vertex:POSITION;
                 float3 uv:TEXCOORD0;
@@ -35,11 +37,11 @@ Shader "Acre/Brush"
                 half3 normal:TEXCOORD3;
                 UNITY_VERTEX_OUTPUT_STEREO
             };
-            half3 distantLamp(float4 source,float4 axis,float3 world){
+            half3 distantLamp(float4 source,float4 axis,float4 reach,float3 world){
                 float3 dal=world-source.xyz;
                 float sq=dot(dal,dal)+.001;
                 half a=saturate((dot(dal*rsqrt(sq),axis.xyz)-.86)*9.);
-                return half3(.83,.89,1.)*(a*a*source.w*1.67/(1.+sq*.115));
+                return half3(.83,.89,1.)*(BeamTransmission(dal,axis,reach)*a*a*source.w*1.67/(1.+sq*.115));
             }
             vout vert(vin v) {
                 vout o;
@@ -60,9 +62,14 @@ Shader "Acre/Brush"
                 o.normal=n;
                 half openAir=v.light.w;
                 half3 light=v.light.rgb;
-                [branch] if (_RemoteLamp0.w>0) light+=distantLamp(_RemoteLamp0,_RemoteDir0,w);
-                [branch] if (_RemoteLamp1.w>0) light+=distantLamp(_RemoteLamp1,_RemoteDir1,w);
-                [branch] if (_RemoteLamp2.w>0) light+=distantLamp(_RemoteLamp2,_RemoteDir2,w);
+                if(openAir<-.5){
+                    half4 circuit=saturate(1.-abs(openAir+half4(1.,2.,3.,4.)));
+                    light*=1.-.937*dot(circuit,_AcreMains);
+                    openAir=.035;
+                }
+                [branch] if (_RemoteLamp0.w>0) light+=distantLamp(_RemoteLamp0,_RemoteDir0,_RemoteReach0,w);
+                [branch] if (_RemoteLamp1.w>0) light+=distantLamp(_RemoteLamp1,_RemoteDir1,_RemoteReach1,w);
+                [branch] if (_RemoteLamp2.w>0) light+=distantLamp(_RemoteLamp2,_RemoteDir2,_RemoteReach2,w);
                 half moon=.17+.83*saturate(dot(n,_SunDir.xyz));
                 light+=half3(.104,.127,.15)*moon*openAir;
                 light+=_Emergency.x*half3(.26,.36,.445)*openAir;
@@ -81,8 +88,9 @@ Shader "Acre/Brush"
                 half aim=dot(ray,_LampAxis.xyz);
                 half soft=smoothstep(.845,.979,aim);
                 half core=smoothstep(.954,.9987,aim);
-                float u=dot(d,_LampRight.xyz)/max(.03,dot(d,_LampAxis.xyz));
-                half obstacle=tex2D(_Occluders,float2(.5+u*.56,.5)).r;
+                float invAxis=rcp(max(.03,dot(d,_LampAxis.xyz)));
+                float2 shadowRay=float2(dot(d,_LampRight.xyz),dot(d,cross(_LampAxis.xyz,_LampRight.xyz)))*invAxis;
+                half obstacle=tex2D(_Occluders,.5+shadowRay*float2(.56,.61)).r;
                 half vis=lerp(.034,1.,smoothstep(-.42,.16,obstacle*40.-sqrt(dd)));
                 half lamp=(.345*soft+.962*core)*_EyeLamp.w*vis;
                 lamp*=3.91*(.44+.56*saturate(dot(-ray,i.normal)))/(1.+dd*.047);

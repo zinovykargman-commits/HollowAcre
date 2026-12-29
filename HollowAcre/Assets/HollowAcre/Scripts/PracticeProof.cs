@@ -178,14 +178,17 @@ public partial class Operation {
         Session(Phase.Field,34);ApplyState();
         Physics.SyncTransforms();
         float worst=0;int samples=0;
-        for(int iz=-23;iz<28;iz+=2)for(int ix=-24;ix<=24;ix+=2){
-            var p=new Vector3(ix+.381f,2,iz+.358f);
+        void Soil(Vector3 p){
             if(Physics.Raycast(p,-Y,out var floorHit,3,1<<10)){
                 samples++;
-                worst=Mathf.Max(worst,Mathf.Abs(floorHit.point.y-Yard.Grade(p.x,p.z)));
+                float error=Mathf.Abs(floorHit.point.y-Yard.Grade(p.x,p.z));
+                if(error>worst&&error>.002f)Debug.Log($"HA_BAD_GROUND {p:F3} {floorHit.collider.name} height={floorHit.point.y:F4} target={Yard.Grade(p.x,p.z):F4}");
+                worst=Mathf.Max(worst,error);
             }
         }
-        Check(samples==650&&worst<.002f,"ground collision samples "+samples+" peak error "+worst);
+        for(int iz=-25;iz<30;iz++)for(int ix=-27;ix<=27;ix++)Soil(new Vector3(ix+.381f,2,iz+.358f));
+        Soil(new Vector3(16.8075f,2,5.977f));Soil(new Vector3(16.8075f,2,6.69f));
+        Check(samples==3027&&worst<.002f,"ground collision samples "+samples+" peak error "+worst);
         Debug.Log($"HA_SOIL samples={samples} largest_error={worst:F6}");
         for(int k=0;k<2;k++){
             gun.Equip(k+1);Position(Plan.Arrival,Plan.Trap+Y*1.2f);
@@ -217,6 +220,29 @@ public partial class Operation {
             int lost=gun.ThrowProof(k);
             Debug.Log($"HA_DROP_TEST weapon={k+1} lost={lost}/128");
             Check(lost==0,"fast magazine stays above dirt "+k);
+        }
+        world.deep=true;Session(Phase.Field,58);ApplyState();
+        world.protect[0]=80;
+        Physics.SyncTransforms();samples=0;worst=0;
+        for(int zi=0;zi<=24;zi++)for(int xi=0;xi<=22;xi++)Soil(new Vector3(-2.662f+.241f*xi,2,-22.866f+.204f*zi));
+        Check(samples==575&&worst<.002f,"grate and adjacent floor "+samples+" error "+worst);
+        Check(Mathf.Abs(Yard.Grade(0,-20.4f)-.044f)<.001f,"cargo deck height");
+        Debug.Log($"HA_LIFT_SUPPORT samples={samples} peak={worst:F6}");
+        for(int k=0;k<2;k++){
+            gun.Equip(k+1);Position(Plan.Arrival,Vector3.up);Run(10);DrawFromHip();
+            Point(r,Plan.Arrival+new Vector3(.184f,1.181f,.462f),q,17);
+            gun.Eject();Run(20);var load=gun.LastMag;Grip(r,false);Run(155);yield return null;
+            float bottom=10;
+            foreach(var local in load.GetComponent<MeshFilter>().sharedMesh.vertices){
+                var point=load.TransformPoint(local);bottom=Mathf.Min(bottom,point.y-Yard.Grade(point.x,point.z));
+            }
+            float level=gun.handle.y-Yard.Grade(gun.handle.x,gun.handle.z);
+            Check(gun.onGround&&level>-.01f&&level<.159f,"loose weapon on lift "+k);
+            Check(bottom>=-.008f&&bottom<.006f,"magazine rests on grating "+k);
+            Capture("floor-grid"+k,load.position+new Vector3(.211f,.102f,-.374f),load.position,34);
+            int lost=gun.ThrowProof(k);
+            Check(lost==0,"dropped load caught on cargo deck "+k);
+            Debug.Log($"HA_LIFT_SUPPORT gun={k} grip={level:F5} bottom={bottom:F5} lost={lost}/128");
         }
         Physics.simulationMode=oldMode;
         Debug.Log($"HA_PRACTICE_END checks={checks} failed={failed}");

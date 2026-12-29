@@ -51,6 +51,7 @@ public partial class Review:MonoBehaviour {
         Debug.Log("HA_GALLERY_DONE");Application.Quit();
     }
     IEnumerator More(){
+        var lenses=new VisorLight();lenses.Bind(0);
         var room=Site.Station();var range=new Range(room.root);
         var shot=new Vector3(0,1.429f,-79.33f);
         for(int i=0;i<3;i++)Check(range.Trace(shot,(Range.Position(i)-shot).normalized,5,out _),"practice plate "+i);
@@ -67,6 +68,7 @@ public partial class Review:MonoBehaviour {
         Shot(room,"station",Plan.Base+Vector3.up*1.65f,new Vector3(0,1.49f,-76),57,0);
         Shot(room,"stationside",new Vector3(-3.9f,1.65f,-79),new Vector3(.42f,1.41f,-75.5f),52,0);
         room.root.gameObject.SetActive(false);
+        lenses.Bind(1);
         var f=Site.Farm();yield return null; yield return MotionProof(f);MissionProof(f);
         Shot(f,"exterior",Plan.Arrival+Vector3.up*1.65f,new Vector3(0,2.63f,-.77f),65);
         Shot(f,"barn",new Vector3(-4.7f,1.61f,6.3f),new Vector3(.1f,3.71f,15.1f),67,.476f);
@@ -82,4 +84,3 @@ public partial class Review:MonoBehaviour {
 }
 }
 #endif
-

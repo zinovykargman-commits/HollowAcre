@@ -46,7 +46,7 @@ parents={'Spine':'Hips','Chest':'Spine','Throat':'Chest','Nape':'Throat','Head':
 def group(s):return '.L' if s<0 else '.R'
 for s in (-1,1):
     suffix=group(s)
-    pivot['Eye'+suffix]=(s*(.101+.0017*s),.3218-.0011*s,2.686-.0027*s)
+    pivot['Eye'+suffix]=(s*(.101+.0017*s),.3191-.00105*s,2.686-.0027*s)
     pivot['Blink'+suffix]=pivot['Eye'+suffix]
     parents['Blink'+suffix]='Head'
     parents['Eye'+suffix]='Head'
@@ -66,7 +66,7 @@ def shade(p,f=1.):
     q=V(p);a=noise.noise(q*4.9,noise_basis='PERLIN_ORIGINAL')
     b=noise.noise(q*18.5,noise_basis='PERLIN_ORIGINAL')
     c=noise.noise(q*41.3,noise_basis='PERLIN_ORIGINAL')
-    d=.793+.286*a+.323*b+.241*c
+    d=.815+.326*a+.279*b+.171*c
     return (max(.006,(d+.042*b)*f),max(.003,(d-.091*abs(a)-.122*abs(b))*f),max(.003,(d-.06*a-.102*abs(c))*f))
 def mesh(name,verts,faces,mat,weights,tints=None):
     me=bpy.data.meshes.new(name)
@@ -142,7 +142,20 @@ def path(name,pts,radii,mat,bone,n=8,steps=1,paint=False,depth=1.):
                 coord.x+=.0041*sin(coord.z*46+3*a)*exp(-((coord.z-.546)/.32)**2)
                 coord.z+=.005*sin(6*a+39*coord.y)*exp(-((coord.z-.132)/.052)**2)
             if name.startswith('Upper limb'):
+                # A flattened posterior deltoid blends into the trapezius.
+                f=exp(-((coord.z-1.807)/.141)**2-((abs(coord.x)-.498)/.15)**2)
+                coord.x+=math.copysign(.012*f,coord.x)
+                coord.y+=.016*f
+                coord.z+=.024*f
                 coord.y+=.0044*sin(a*4+16.1*coord.z)*exp(-((coord.z-.914)/.35)**2)
+                fore=exp(-((coord.z-.921)/.267)**2)
+                coord.x+=math.copysign(.0072,coord.x)*fore*sin(3*a+.676+4.6*coord.z)
+                coord.y+=.0049*fore*cos(5*a+.27+4.1*coord.z)
+                # The back of the hand broadens into the four metacarpals.
+                hand=exp(-((coord.z-.533)/.072)**2)
+                coord.x+=(coord.x-p.x)*.197*hand
+                coord.y+=(coord.y-p.y)*.083*hand
+                coord.y+=.0039*hand*cos(139*coord.x+42*coord.y)
                 coord.x+=.005*sin(a*3+38*coord.z)*exp(-((coord.z-1.156)/.164)**2)
             row.append(coord)
             weights.append(bone(i/(len(seq)-1),coord) if callable(bone) else bone)
@@ -150,7 +163,7 @@ def path(name,pts,radii,mat,bone,n=8,steps=1,paint=False,depth=1.):
                 factor=.82+.15*(coord.z-p.z)/max(.01,r)
                 if name.startswith(('Toe','Digit','Thumb')):
                     factor*=.97-.44*smooth(.536,.973,i/(len(seq)-1))
-                if name.startswith('Upper limb'):factor*=.681+.319*smooth(0,.276,i/(len(seq)-1))
+                if name.startswith('Upper limb'):factor*=.843+.157*smooth(0,.276,i/(len(seq)-1))
                 tint.append(shade(coord,factor))
         rows.append(row)
     return ringmesh(name,rows,mat,weights,tint or None)
@@ -199,7 +212,7 @@ def loft(name,levels,n,mat,mode='body',steps=2):
                 fac*=1-.19*front*exp(-((z-2.253)/.256)**2)*(.5+.5*sin((z+x*.16)*83.1-1.13))
                 droop=exp(-((z-.87)/.176)**2)*front
                 x+=.017*math.cos(11*a+.4)*droop
-                u+=.045*math.sin(8*a+.84)*droop
+                u+=.0305*math.sin(8*a+.84)*droop
                 y+=.019*math.cos(9*a+z*5)*droop
                 fac*=1-.26*droop*(1+math.sin(8*a+.84))
                 # Cervical cords rise out of the actual shoulder surface instead of
@@ -214,9 +227,9 @@ def loft(name,levels,n,mat,mode='body',steps=2):
                 # Slender ribs and the sternum almost disappear into the distended crop.
                 rib=exp(-((z-1.719)/.204)**2-((abs(x)-.299)/.164)**2)*front
                 arch=sin(83*(z+.33*abs(x)+.041*sin(4.6*x+1.821)))
-                y+=.014*arch*rib
+                y+=.0162*arch*rib
                 y-=.019*exp(-((z-1.844)/.141)**2-(x/.066)**2)*front
-                fac*=1-.235*rib*(1-arch)*.5
+                fac*=1-.269*rib*(1-arch)*.5
                 # Asymmetric folds of skin hanging beneath the heavy lower abdomen.
                 pleat=exp(-((z-.842-.102*sin(a*3.5))/.161)**2)*front
                 wave=sin(12*a+1.84*sin(7.44*z)+1.113)
@@ -225,6 +238,31 @@ def loft(name,levels,n,mat,mode='body',steps=2):
                 fac*=1-.475*pleat*(.49-.49*wave)
                 x+=.039*front*exp(-((z-.983)/.272)**2)
                 y-=.017*front*exp(-((z-.985-.37*abs(x))/.043)**2)
+                # Great mass of the crop falls diagonally toward the animal's left hip.
+                # The high side is pulled tight by the costal arch while the lower lip
+                # breaks into three unequal lobes. Leave a broad quiet area on top.
+                weight=front*exp(-((z-1.018)/.39)**2-((x-.219)/.389)**2)
+                pitch=(z-1.093-.176*x-.183*x*x)
+                arcuate=front*exp(-((x+.25)/.356)**2)
+                chestline=arcuate*exp(-((pitch+.109)/.047)**2)
+                swale=front*exp(-((x-.163+.13*(z-.894))/.165)**2-((z-1.11)/.216)**2)
+                bag=front*exp(-((x+.27)/.315)**2-((z-.811+.081*x)/.143)**2)
+                x+=.048*weight-.021*chestline-.033*bag
+                y+=.046*weight+.026*swale-.044*chestline+.029*bag
+                u+=-.094*weight+.011*chestline-.038*bag
+                fac*=1-.39*chestline-.144*bag+.034*weight
+                # Faint parallel stretch lines drift apart across the lower flank.
+                stria=front*exp(-((x+.347)/.186)**2-((z-1.153)/.221)**2)
+                tracks=sin(113*(x-.341*(z-1.077)+.087*sin(6.095*z))+1.467*sin(16*x))
+                y+=.006*tracks*stria
+                fac*=1-.29*max(0,tracks)**3*stria
+                # One shoulder sits higher. The taut neck shows a strong left cord
+                # and a slight hollow where it enters the clavicle.
+                sterno=front*exp(-((z-2.071)/.259)**2-((x+.134-.342*(z-2.104))/.048)**2)
+                shoulder=exp(-((x-.372)/.178)**2-((z-1.869)/.261)**2)
+                y+=.015*sterno-.012*shoulder
+                u+=.032*shoulder-.007*sterno
+                fac*=1-.192*sterno
                 # The rear tapers to a spine. Most of the mass hangs in front.
                 back=max(0,-sin(a))
                 y+=.193*back*exp(-((z-1.101)/.49)**2)
@@ -253,7 +291,13 @@ def loft(name,levels,n,mat,mode='body',steps=2):
                 fac*=1-.62*streak-.63*bump(.095-(z-2.51)*.49,2.548,.011,.059)
                 y-=.006*streak
                 weights.append('Head')
-            pt=V((x,y,u));row.append(pt);tints.append(shade(pt,max(.15,fac)))
+            pt=V((x,y,u));row.append(pt)
+            c=shade(pt,max(.124,fac))
+            if mode=='body':
+                pooled=sat(.55*crease1+.67*chestline+.56*bag+.45*inset+.39*sterno+.26*notch2*neck)
+                taut=sat(.62*weight+.29*swale+.17*rib)
+                c=(c[0]*(1+.054*taut+.12*pooled),c[1]*(1+.033*taut-.209*pooled),c[2]*(1-.061*taut+.108*pooled))
+            tints.append(c)
         rows.append(row)
     return ringmesh(name,rows,mat,weights,tints)
 loft('Brood | torso & mobile neck',[
@@ -325,7 +369,12 @@ def skull_vertex(z0,j):
     bag=gauss((dz+.035-6.1*dx*dx)/.0063)*gauss(dx/.043)*front
     under=gauss((dz+.042-6.2*dx*dx)/.0048)*gauss(dx/.040)*front
     brow=tissue(.095,2.727-.108*(a-.082),.064,.020)
-    y+=.0242*brow-.012*eye_field-.026*socket+.0114*rim+.006*bag-.0042*under
+    y+=(.0272+.0037*s)*brow-.012*eye_field-.024*socket+.0108*rim+.0069*bag-.0053*under
+    # Very thin skin bridges the orbit. The left tear sac is swollen.
+    sac=tissue(.066,2.655+.067*a,.014,.016)*(.55-.45*s)
+    fault=tissue(.124,2.596-.28*(a-.101),.041,.009)*(.62+.38*s)
+    y+=.0044*sac-.0047*fault+.0038*s*hunger
+    x+=.0032*tissue(.093,2.529,.059,.062)
     # Sagging tear troughs and creases that converge at the outer corner.
     tear=0
     for e in (-1,1):
@@ -374,7 +423,7 @@ def skull_vertex(z0,j):
     lig*=max(.052,1-.97*naris-.306*hollow-.514*notch-.416*crease-.133*flange-.707*cheek)
     lig*=max(.04,1-.33*ear-.675*ear_pit-.37*ridge+.123*wave*wrinkle)
     muzzle=gauss((z-2.512)/.063)*gauss((a/.074)**2)*front
-    lig*=.765+.235*smooth(2.51,2.69,z)
+    lig*=.693+.307*smooth(2.51,2.69,z)
     lig*=1-.506*muzzle
     # Narrow pale tear in the brow, irregular discoloration around the nares.
     slit=gauss((x-.071-.326*(z-2.761)-.002*sin(128*z))/.0038)*gauss((z-2.761)/.053)*front
@@ -385,10 +434,18 @@ def skull_vertex(z0,j):
     leak=.081+.005*math.sin(107*z)+.056*(2.665-z)
     tears=gauss((x-leak)/.0034)*gauss((z-2.624)/.052)*front
     fissure=gauss((a-.061+(.054*sin(11.5*z+1.235)))/.004)*gauss((z-2.58)/.031)*front
-    lig*=1-.53*tears-.285*fissure
+    lig*=1-.59*tears-.285*fissure-.29*fault-.26*sac
+    # Human remnants are clearest under the eye. A single bitten cheek draws
+    # down into three short scars which end above the corner of the lip.
+    healed=gauss((x+.118+.288*(z-2.601))/.031)*gauss((z-2.601)/.061)*front
+    rip=gauss((x+.117+.34*(z-2.6)+.0032*sin(115*z))/.004)*healed
+    puck=sin((z*.89+.31*x)*529.62)*healed
+    x-=.0029*healed
+    y+=.00233*puck-.0061*rip
+    lig*=max(.21,1-.48*rip+.129*puck)
     # Bruised violet temples, desiccated brown lips and red orbital capillaries.
-    blood=sat(.55*tears+.36*fissure+.62*ridge+.57*cheek+.43*tear+.34*bag+.45*naris+.72*rim+.46*muzzle+.22*pock)
-    bruise=sat(.68*eye_field+.4*hunger+.31*temple+.31*under+.19*swallow)
+    blood=sat(.65*tears+.36*fissure+.62*ridge+.57*cheek+.43*tear+.34*bag+.45*naris+.72*rim+.46*muzzle+.22*pock)
+    bruise=sat(.394*healed+.76*eye_field+.44*hunger+.24*temple+.37*under+.21*swallow+.49*fault+.33*sac)
     v=V((x,y,z));raw=shade(v,max(.014,lig))
     tint=(raw[0]*(1+.17*blood-.02*bruise),raw[1]*(1-.61*blood-.23*bruise),raw[2]*(1-.44*blood+.12*bruise))
     return v,w,tint
@@ -456,7 +513,11 @@ for poly in head_ob.data.polygons:
     for h,x in zip(indices,ids):
         tx,ty=mapping[x]
         if seam and tx<.05:tx+=1
-        uv.data[h].uv=(tx*.811+.113,ty*.477+.261)
+        u=tx*.811+.113;v=ty*.477+.261
+        # Blend to a planar cap to remove the spoke-shaped UV pinch at the crown.
+        q=skull[x]
+        blendcap=smooth(2.801,2.857,q.z)
+        uv.data[h].uv=(u+(.515-.897*q.x-u)*blendcap,v+(.866-.786*(q.y-.188)-v)*blendcap)
 # Embedded, individually driven eyes. The warm iris, milky reflective center
 # and sclerotic hood all share one continuous surface per globe.
 from mathutils.bvhtree import BVHTree
@@ -464,13 +525,13 @@ skin_tree=BVHTree.FromPolygons(skull,sf)
 def skull_depth(x,z,fallback=.322):
     hit=skin_tree.ray_cast(V((x,.624,z)),V((0,-1,0)),.54)[0]
     return hit.y if hit is not None else fallback
-warm=material('Hyaline cornea','ffffff',.162)
+warm=material('Hyaline cornea','ffffff',.076)
 lidmat=face
 eye_density=30
 for s in (-1,1):
     tag=group(s)
     ex,ey,ez=pivot['Eye'+tag]
-    radius=V((.0321,.0318,.0267))
+    radius=V((.0318,.0313,.0261))
     rings=[];tints=[]
     latitude=[.052,.432,.811,1.137,1.437,1.726,1.95,2.121,2.31,2.466,2.552,2.623,2.683,
               2.728,2.775,2.804,2.853,2.924,3.004,3.086,3.134]
@@ -478,9 +539,10 @@ for s in (-1,1):
         row=[]
         for j in range(eye_density):
             t=j*tau/eye_density
-            ridge=(.838+.102*sin(17*t+2.638*s)+.064*cos(11*t+3.5))
-            r=sin(phi)*(1+.038*sin(3*t+.53*s)+.031*cos(6*t+.14*s))
-            rt=1+.024*sin(5*t)*smooth(2.54,2.73,phi)
+            ridge=(.907+.043*sin(4*t+2.638*s)+.029*cos(7*t+3.5))
+            ridge+=(.945-ridge)*smooth(2.855,3.052,phi)
+            r=sin(phi)*(1+.032*sin(3*t+.53*s)+.019*cos(6*t+.14*s))
+            rt=1+.013*sin(5*t)*smooth(2.54,2.73,phi)
             x=ex+radius.x*r*cos(t)*rt-.0014*s*smooth(2,2.92,phi)
             y=ey-radius.y*cos(phi)+.00135*smooth(2.31,2.803,phi)
             z=ez-radius.z*r*sin(t)*rt-.00081*s*smooth(2,2.92,phi)
@@ -489,15 +551,20 @@ for s in (-1,1):
                 scl=.012+.009*(.5+.5*cos(t*3.+1.1))
                 col=(scl,scl*.716,scl*.582)
             elif k<14:
-                level=[.035,.089,.132,.197][k-10]*ridge
+                level=[.022,.063,.121,.187][k-10]*ridge
                 col=(level*.91,level,level*.818)
             else:
-                level=[.256,.367,.604,.795,.97,1.,1.][k-14]*ridge
+                level=[.207,.412,.636,.831,.966,1.,1.][k-14]*ridge
                 col=(level*.941,level,level*.885)
             tints.append(col)
         rings.append(row)
     globe=ringmesh('Iris and reflector'+tag,rings,warm,'Eye'+tag,tints)
     globe.data.materials.append(pupil)
+    # The optical surface needs a regular projection at the pupil center.
+    uv=globe.data.uv_layers.active
+    for loop in globe.data.loops:
+        point=globe.data.vertices[loop.vertex_index].co
+        uv.data[loop.index].uv=(.632+(point.x-ex)*1.11,.118+(point.z-ez)*1.11)
     for poly in globe.data.polygons:
         if poly.index>=14*eye_density and poly.index!=(len(latitude)-1)*eye_density:
             poly.material_index=1
@@ -510,7 +577,7 @@ for s in (-1,1):
         for j in range(count+1):
             t=2*j/count-1
             span=sqrt(max(0,1-t*t))
-            arc=(.0163+.0013*s+.0021*sin(3*t)) if top else (.0145-.0011*s-.0024*sin(3*t))
+            arc=(.0157+.0022*s+.0018*sin(3*t)) if top else (.0149-.0009*s-.0026*sin(3*t))
             margin=ez+r*arc*span-.0023*s*t-.0015
             for k,(q,bank,wt) in enumerate([(0,.00051,1),(.079,.0015,.987),(.174,.0011,.859),(.33,.00064,.634),(.595,.00024,.304),(.811,.0001,.12),(1,-.0031,0)]):
                 x=ex+t*(.0329+.004*q)
@@ -548,36 +615,40 @@ for lower in [0,1]:
     for j in range(21):
         t=j/10-1
         pt=rim_point(t*.968,lower)
-        pt.y-=.016+.0035*t*t
-        pt.z+=.0049*sign
+        pt.y-=.0201+.0068*t*t
+        pt.z+=.0037*sign
         tissue.append(pt)
-    path('Receding gum',tissue,[.0049+.0054*sin(j*pi/20) for j in range(21)],gum,b,8,1,True)
+    path('Receding gum',tissue,[.0076+.0033*sin(j*pi/20) for j in range(21)],gum,b,8,1,True)
     count=12 if lower else 13
     for i in range(count):
         t=(i/(count-1)*2-1)*.877
         if (lower,i) in [(0,10),(1,3)]:continue
         p=rim_point(t,lower)
-        p.y-=.018+.0025*lower+.0055*t*t
-        p.z+=sign*.0008
-        length=(.0158+.0053*rng.random())*(1-.48*t*t)
-        if i in (1,7,11):length*=.63
-        if i==4 and not lower:length*=1.27
+        p.y-=.0202+.0035*lower+.0054*t*t
+        p.z+=sign*.0021
+        length=(.0155+.0059*rng.random())*(1-.46*t*t)
+        if i in (1,7,11):length*=.713
+        if i==4 and not lower:length*=1.245
+        if lower and i in (7,9):length*=1.115
         lean=rng.uniform(-.004,.004)
-        radius=(.00518+rng.uniform(-.0009,.001))*(1-.33*t*t)
-        dirs=V((lean,.0037+rng.uniform(-.002,.002),-sign*length))
+        radius=(.00542+rng.uniform(-.0015,.0011))*(1-.33*t*t)
+        dirs=V((lean,.0031+rng.uniform(-.002,.002),-sign*length))
         rs=[];tints=[]
-        for line,(k,width) in enumerate([(-.115,.68),(.067,1),(.43,1.03),(.845,.91),(1,.79)]):
-            center=p+dirs*k;center.y-=.005*max(0,1-2.7*k)
+        fracture=(i*7+lower)%4
+        taper=(.51,.721,.406,.646)[fracture]
+        for line,(k,width) in enumerate([(-.29,.57),(.094,.93),(.41,1.04),(.73,.932),(.912,.864),(1,taper)]):
+            center=p+dirs*k;center.y-=.003*max(0,1-2.7*k)
             row=[]
             for j in range(8):
                 a=2*pi*j/8
-                jagged=rng.uniform(-.0018,.0011) if line>=3 else 0
+                jagged=rng.uniform(-.00099,.00083) if line>=4 else 0
+                if line>=4:jagged+=sign*.0026*gauss((j-(2+fracture))/.73)*float(fracture!=3)
                 x=math.copysign(abs(cos(a))**.6,cos(a))
                 y=math.copysign(abs(sin(a))**.77,sin(a))
                 point=center+V((radius*x*width,radius*y*width*.716-.22*t*radius*x,jagged))
                 row.append(point)
-                w=.248+.409*sat(k)+.116*rng.random()
-                stain=.398*gauss((i-2.6)/1.1)+.273*gauss((i-8.9)/.77)
+                w=.196+.463*sat(k)+.087*rng.random()
+                stain=.41*gauss((i-2.6)/1.1)+.313*gauss((i-8.9)/.77)+.241*gauss((j-1)/.81)*gauss((k-.34)/.31)
                 w*=1-stain*(1.0-.53*sat(k))
                 tints.append((w,w*(.692+.224*sat(k)-.15*stain),w*(.537+.31*sat(k)-.222*stain)))
             if not lower:
@@ -585,11 +656,15 @@ for lower in [0,1]:
             rs.append(row)
         ringmesh('Crooked enamel',rs,ivory,b,tints)
 for s in [-1,1]:
-    for loc in [.71,.798] if s<0 else [.756]:
+    for loc in [.688,.816] if s<0 else [.764]:
         t=loc*s
         a=rim_point(t);b=rim_point(t,True)
         a.y-=.006;b.y-=.008
-        path('Saliva thread',[a,a.lerp(b,.3)+V((-.002,-.008,-.001)),a.lerp(b,.74)+V((.001,-.007,-.001)),b],[.00141,.00037,.00043,.00147],saliva,lambda t,p:blend('Head','Jaw',t),6,2)
+        if loc>.79:
+            # A torn strand stays with the moving jaw.
+            path('Saliva bead',[b,b+V((.0003,-.001,-.004)),b+V((.0001,-.002,-.009)),b+V((.00014,-.0022,-.011))],[.00119,.00051,.00136,.0007],saliva,'Jaw',6,2)
+        else:
+            path('Saliva thread',[a,a.lerp(b,.3)+V((-.0011*s,-.005,-.002)),a.lerp(b,.74)+V((.0012,-.003,-.0017)),b],[.00129,.00032,.00028,.00131],saliva,lambda t,p:blend('Head','Jaw',t),6,2)
 # The tongue rests well inside the lower dental arch.
 tongue_verts=[];tongue_color=[]
 for j in range(16):
@@ -619,17 +694,30 @@ for s in [-1,1]:
         return weights
     armjoint=curve([('Arm',0,0),('Elbow',.372,.516),('Wrist',.755,.881),('Digits',.947,1)])
     def armw(t,p):return blend('Chest',armjoint(t,p),smooth(.041,.213,t))
-    ar=[(.264,-.043,1.865,.091),(.421,-.005,1.798,.127),(.539,-.02,1.725,.117),(.628,-.068,1.553,.092),(.693,-.083,1.382,.081),(.737,-.086,1.242,.078),(.766,-.064,1.163,.091),(.804,.006,1.008,.073),(.835,.075,.812,.057),(.859,.119,.667,.046),(.87,.165,.571,.068),(.867,.205,.485,.061),(.868,.218,.451,.027)]
+    ar=[(.264,-.043,1.865,.091),(.421,-.005,1.798,.127),(.539,-.02,1.725,.117),(.628,-.068,1.553,.092),(.693,-.083,1.382,.081),(.737,-.086,1.242,.078),(.766,-.064,1.163,.091),(.804,.006,1.008,.073),(.835,.075,.812,.057),(.859,.119,.667,.046),(.87,.165,.571,.065),(.867,.204,.485,.066),(.868,.221,.448,.038)]
     path('Upper limb'+side,[(s*x,y,z) for x,y,z,r in ar],[r for x,y,z,r in ar],skin,armw,18,3,True,1.024)
     for j in range(4):
         f=(j-1.5);x=.871+f*.033;z=.49+abs(f)*.008;y=.209+f*.024
         length=[.237,.275,.251,.199][j]
-        pts=[(s*x,y,z+.046),(s*x,y+.02,z),(s*(x+.014*f),y+.037,z-length*.47),(s*(x+.027*f-.017),y+.071,z-length*.8),(s*(x+.031*f-.038),y+.115,z-length)]
+        # Unequal metacarpal heads branch from beneath the palm. Each thin
+        # shaft flares at its own set of joints, then curls into dark horn.
+        shift=(j-1.15)*.0029+.0021*s
+        pts=[(s*(.87+.69*(x-.87)),y-.008,z+.065),(s*x,y+.006,z+.011),
+            (s*(x+.007*f),y+.021,z-.032),
+            (s*(x+.012*f+.002),y+.026+shift,z-length*.361),
+            (s*(x+.014*f+.003),y+.037+shift,z-length*.452),
+            (s*(x+.022*f-.006),y+.057,z-length*.663),
+            (s*(x+.027*f-.016),y+.074+shift,z-length*.781),
+            (s*(x+.028*f-.024),y+.087,z-length*.874),
+            (s*(x+.031*f-.038),y+.115,z-length)]
         finger=('Hook' if j==0 else 'Spur' if j==3 else 'Digits')+side
         def finger_w(t,p):
-            return blend('Digits'+side,finger,smooth(.03,.38,t))
-        path('Digit'+side,pts,[.019,.023,.016,.013,.007],face,finger_w,8,2,True)
-        p=V(pts[-1]);path('Claw'+side,[V(pts[-2]).lerp(p,.63),p,p+V((-.012*s,.031,-.015))],[.012,.009,.0005],nail,finger,7,2)
+            palm=blend('Wrist'+side,'Digits'+side,smooth(0,.203,t))
+            if j==1:return blend(palm,'Hook'+side,.214*smooth(.13,.62,t))
+            if j==2:return blend(palm,'Spur'+side,.187*smooth(.11,.57,t))
+            return blend(palm,finger,smooth(.099,.486,t))
+        path('Digit'+side,pts,[.016,.024,.022,.0159,.0192,.0126,.0146,.0106,.0087],face,finger_w,8,1,True)
+        p=V(pts[-1]);path('Claw'+side,[V(pts[-2]).lerp(p,.317),p,p+V((-.012*s,.031,-.015))],[.0102,.0091,.0005],nail,lambda t,p:finger_w(1,p),7,2)
     path('Thumb'+side,[(s*.854,.143,.581),(s*.81,.167,.549),(s*.778,.198,.511),(s*.767,.23,.484),(s*.747,.273,.448),(s*.741,.285,.421)],[.036,.033,.024,.018,.011,.004],face,'Wrist'+side,9,3,True)
     legw=curve([('Femur',0,0),('Knee',.345,.53),('Ankle',.77,.91),('Toes',.975,1)])
     ar=[(.282,-.063,1.193,.225),(.282,-.08,1.048,.227),(.321,-.004,.893,.198),(.346,.049,.738,.13),(.365,.068,.604,.095),(.365,.05,.545,.076),(.352,-.03,.455,.081),(.348,-.094,.309,.057),(.35,-.122,.151,.052),(.36,-.060,.091,.068),(.37,.098,.067,.064)]
@@ -683,10 +771,31 @@ def shade_cavities():
                 if hit is not None:
                     total+=(1-hit/radius)**.77
             occlusion=min(1,1.26*total/len(rays))
+            if o.name.startswith(('Upper limb','Brood |')):
+                shoulder=smooth(1.614,1.802,v.co.z)*smooth(.31,.467,abs(v.co.x))
+                occlusion*=1-.52*shoulder
             a=max(.158,1-strength*occlusion)
             prev=layer.data[i].color
             layer.data[i].color=(prev[0]*a,prev[1]*a**1.055,prev[2]*a**1.014,1)
 shade_cavities()
+
+def blend_shoulders():
+    # Relax the shading discontinuity at the sliding deltoid. The nape's
+    # normals stay untouched and the axillary hollow retains its dark fold.
+    items=[bpy.data.objects[k].data for k in ('Brood | torso & mobile neck','Upper limb.L','Upper limb.R')]
+    trees=[BVHTree.FromPolygons([v.co for v in data.vertices],[tuple(f.vertices) for f in data.polygons]) for data in items]
+    for slot,data in enumerate(items):
+        normals=[]
+        for v in data.vertices:
+            n=v.normal
+            if v.co.z>1.61 and abs(v.co.x)>.285:
+                other=0 if slot else (1 if v.co.x<0 else 2)
+                p,m,_,d=trees[other].find_nearest(v.co)
+                strength=.482*(1-smooth(.011,.087,d))*smooth(1.604,1.803,v.co.z)*smooth(-.62,.155,n.dot(m))
+                n=n.lerp(m,strength).normalized()
+            normals.append(n)
+        data.normals_split_custom_set_from_vertices(normals)
+blend_shoulders()
 
 export(out/'Specimen.bytes',pivot,bones)
 arm=bpy.data.armatures.new('3199 | deformation')

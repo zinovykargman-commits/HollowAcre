@@ -91,6 +91,48 @@ public partial class Operation {
         sim.Tick(simFrame);
         Check(GroundDistance(a.gaze,hidden)<.01f,"a new sound can redirect the trail through cover");
 
+        Start(19.4f);
+        var young=w.beings[1];
+        young.pos=new Vector3(9.37f,0,19.51f);
+        young.yaw=180;young.hp=53;young.Enter(BehaviourState.Chase);
+        Operator(0,trail);
+        sim.Tick(simFrame);Operator(0,hidden);
+        blocked=Physics.Linecast(young.pos+Y*.899f,roster[0].head,Walls,QueryTriggerInteraction.Ignore);
+        for(int j=0;j<13;j++)sim.Tick(simFrame);
+        Check(blocked&&GroundDistance(young.gaze,trail)<.01f,
+            "a hatchling also loses the operator behind a closed wall");
+        young.Enter(BehaviourState.Watch);
+        var remoteChild=w.beings[2];remoteChild.pos=Plan.Arrival+Z*3;
+        remoteChild.hp=55;remoteChild.Enter(BehaviourState.Watch);
+        sim.Noise(0,hidden+Z*.34f,10);
+        sim.Tick(simFrame);
+        Check(young.state==BehaviourState.Chase&&GroundDistance(young.gaze,hidden+Z*.34f)<.01f&&
+            remoteChild.state==BehaviourState.Watch&&w.noiseUntil==0,
+            "only a nearby hatchling hears the gear impact through the partition");
+
+        // No sound or animation is required for a sight-line check. Force
+        // just the wash shutter to its two stops, then restore the live farm.
+        bool Locker(bool open){
+            Start(0);
+            a.pos=new Vector3(16.65f,0,9.29f);a.yaw=180;
+            Operator(0,new Vector3(16.65f,0,6.027f));
+            farm.StepFixtures(roster[0].head,open?1<<9:0,0,open?-12:-11,0);
+            Physics.SyncTransforms();
+            sim.Tick(simFrame);
+            return a.Hostile;
+        }
+        bool unseen=!Locker(false),exposed=Locker(true);
+        farm.StepFixtures(eye.transform.position,world.fixtures,0,world.run,world.time);
+        Physics.SyncTransforms();
+        Check(unseen&&exposed,"shutting the wash locker breaks sight until its shutter rolls back");
+        Start(0);
+        a.pos=new Vector3(-19.58f,0,-17.33f);a.yaw=0;
+        Operator(0,new Vector3(-19.58f,0,-14.55f),.867f);
+        sim.Tick(simFrame);bool quiet=!a.Hostile;
+        sim.Noise(0,roster[0].root+Z*.061f-X*.12f,9);
+        sim.Tick(simFrame);
+        Check(quiet&&a.Hostile,"a dark crouch under the bench conceals the operator until gear clatters");
+
         Start(5.31f);
         int Fire(float side,float y){
             Vector3 pos=roster[0].head+Z*.4f-Y*.159f;
@@ -189,6 +231,202 @@ public partial class Operation {
         var gapStart=a.pos-Z*2+Y*.266f;
         Check(Simulation.Trace(w,gapStart,Z,4,out _,out _)<0,
             "open gap between the two planted shins stays clear");
+        Start(6.74f);a.Enter(BehaviourState.Stalk);a.age=.781f;
+        sim.Tick(simFrame);
+        Check(a.state==BehaviourState.Watch,"a stalking adult stops if an operator meets its gaze");
+        rig.Hide();
+        for(int j=0;j<60;j++){sim.Tick(simFrame);rig.Tick(a,simFrame,w.time);}
+        var meshes=rig.root.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+        var joints=meshes[0].bones;
+        var held=new Matrix4x4[joints.Length];
+        for(int j=0;j<joints.Length;j++)held[j]=joints[j].localToWorldMatrix;
+        Operator(0,Plan.Arrival+X*1.118f,1.33f);
+        bool steady=true;
+        int eyes=0;
+        for(int k=0;k<29;k++){
+            sim.Tick(simFrame);rig.Tick(a,simFrame,w.time);
+            rig.Voice(.731f);
+            for(int j=0;j<joints.Length;j++){
+                bool moved=!held[j].Equals(joints[j].localToWorldMatrix);
+                if(joints[j].name.StartsWith("Eye.")){if(k==28&&moved)eyes++;}
+                else if(moved)steady=false;
+            }
+        }
+        Check(steady&&eyes==2&&!rig.step&&a.state==BehaviourState.Watch,
+            "silent confrontation locks the whole skeleton except both tracking eyes");
+        Vector3 clank=roster[0].root+X*.417f+Z*.373f;
+        sim.Noise(-1,clank,18);sim.Noise(3,clank,18);
+        sim.Noise(0,clank,2);sim.Noise(0,clank+X*10.37f,23);
+        sim.Noise(0,clank,float.NaN);sim.Noise(0,clank,90);
+        sim.Tick(simFrame);
+        Check(a.state==BehaviourState.Watch&&w.noiseUntil==0,
+            "invalid, inaudible or distant reports cannot wake a watcher");
+        sim.Noise(0,clank,11);sim.Noise(0,clank-X*2,11);sim.Tick(simFrame);
+        Check(a.state==BehaviourState.Chase&&w.noiseUntil>w.time&&GroundDistance(w.noise,clank)<.001f,
+            "a dropped magazine breaks the stare and duplicate events do not move the impact");
+
+        // No forced placement of the hunter. Let an actual patrol walk in,
+        // wait behind the bars and round the stall when the magazine falls.
+        Start(0);w.run=37;w.BeginField();rig.Hide();
+        for(int i=0;i<803&&a.state!=BehaviourState.Watch;i++)sim.Tick(simFrame);
+        var stall=new Vector3(5.87f,0,19.31f);
+        bool settled=a.state==BehaviourState.Watch&&GroundDistance(a.pos,stall)<.38f;
+        // At a normal walking pace the first sight line opens around 17 s.
+        for(int i=0;i<592;i++)sim.Tick(simFrame);
+        Operator(0,new Vector3(3.39f,0,16.26f),1.68f,0,35,true);
+        for(int j=0;j<44;j++){sim.Tick(simFrame);rig.Tick(a,simFrame,w.time);}
+        Check(settled&&a.state==BehaviourState.Watch,"opening patrol settles inside the first barn partition");
+        sim.Noise(0,new Vector3(3.78f,.07f,16.65f),8.6f);
+        bool clears=true;
+        for(int i=0;i<198;i++){
+            sim.Tick(simFrame);rig.Tick(a,simFrame,w.time);a.SampleHitPose(rig);
+            foreach(var arm in rig.limbs){
+                if(Physics.CheckCapsule(arm.shoulder,arm.elbow,.076f,Walls,QueryTriggerInteraction.Ignore)||
+                    Physics.CheckCapsule(arm.elbow,arm.wrist,.069f,Walls,QueryTriggerInteraction.Ignore))clears=false;
+            }
+        }
+        Check(clears&&w.health[0]==64,"the adult folds its arms past the corner before striking");
+
+        Start(0);
+        a.pos=new Vector3(5.52f,0,18.69f);a.yaw=180;
+        var behindRail=a.pos;
+        Operator(0,new Vector3(5.52f,0,17.17f));
+        a.Enter(BehaviourState.Chase);rig.Hide();
+        bool through=false;
+        for(int j=0;j<133;j++){
+            sim.Tick(simFrame);rig.Tick(a,simFrame,w.time);a.SampleHitPose(rig);
+            if(a.state==BehaviourState.Strike)through=true;
+        }
+        Check(!through&&w.health[0]==100&&GroundDistance(a.pos,behindRail)>1.18f,
+            "a head visible over low boards sends the hunter around the rail instead of through it");
+
+        // Stealth is a trade. Lowering the head and extinguishing the torch
+        // can break visual contact. Looking down with the same height cannot.
+        Check(!Noticed(5.87f,1.021f,0)&&Noticed(5.87f,1.021f,0,0,true)&&Noticed(5.87f,1.64f,51),
+            "a stationary dark crouch can slip past at the same distance that a beam gives it away");
+        void AtPump(){
+            Start(0);w.time=13.88f;w.alert=7.85f;
+            a.pos=new Vector3(-11.73f,0,-1.393f);
+            Operator(0,new Vector3(-17.37f,0,.58f),1.68f,0,108,true);
+            a.yaw=Quaternion.LookRotation(roster[0].root-a.pos).eulerAngles.y;
+            a.Enter(BehaviourState.Chase);a.age=.918f;rig.Hide();
+        }
+        AtPump();
+        var jamb=a.pos;
+        bool free=true;
+        float tilt=0;
+        for(int j=0;j<75;j++){
+            sim.Tick(simFrame);rig.Tick(a,simFrame,w.time);a.SampleHitPose(rig);
+            tilt=Mathf.Max(tilt,Mathf.Abs(Mathf.DeltaAngle(0,rig.head.eulerAngles.z)));
+            if(Physics.CheckSphere(rig.Mouth,.094f,Walls,QueryTriggerInteraction.Ignore))free=false;
+            foreach(var arm in rig.limbs){
+                if(Physics.CheckCapsule(arm.shoulder,arm.elbow,.068f,Walls,QueryTriggerInteraction.Ignore)||
+                    Physics.CheckCapsule(arm.elbow,arm.wrist,.063f,Walls,QueryTriggerInteraction.Ignore))free=false;
+            }
+        }
+        float reach=GroundDistance(jamb,a.pos);
+        Check(a.state==BehaviourState.Investigate&&free&&tilt>9&&reach>.37f&&reach<1.04f&&w.health[0]==100,
+            "the adult takes a short step through the pump doorway and samples the air before pursuit");
+        var handover=JsonUtility.FromJson<Mission>(JsonUtility.ToJson(w));
+        var migrated=new Simulation(grid,roster,handover);
+        for(int j=0;j<47;j++){sim.Tick(simFrame);migrated.Tick(simFrame);}
+        Check(a.state==BehaviourState.Chase&&handover.beings[0].state==a.state&&a.eventId==handover.beings[0].eventId&&
+            Mathf.Abs(a.age-handover.beings[0].age)<.017f&&w.health[0]==100,
+            "the same visible threat ends the pause after host migration");
+        AtPump();sim.Tick(simFrame);
+        sim.Shoot(0,new Command{gun=2,pos=roster[0].head+X*.29f,dir=Y});sim.Tick(simFrame);
+        Check(a.state==BehaviourState.Chase&&w.fired[0]==1,"a shot interrupts the inspection immediately");
+        var decoy=new Vector3(3.5f,0,-16.81f);
+        void Drop(){
+            Start(0);w.time=13.88f;w.alert=7.85f;
+            a.pos=new Vector3(-.107f,0,-12.4f);a.yaw=180;
+            Operator(0,Plan.Arrival,1.04f);
+            a.gaze=roster[0].root+Y*1.628f;
+            a.Enter(BehaviourState.Watch);a.age=.918f;rig.Hide();
+            sim.Noise(0,decoy,13.36f);
+            for(int j=0;j<280&&a.state!=BehaviourState.Investigate;j++)sim.Tick(simFrame);
+        }
+        Drop();
+        Check(a.state==BehaviourState.Investigate&&GroundDistance(a.gaze,decoy)<.008f&&a.gaze.y<.18f,
+            "a hidden thrower can draw the adult to a floor impact instead of the thrower");
+        for(int j=0;j<71;j++){sim.Tick(simFrame);rig.Tick(a,simFrame,w.time);a.SampleHitPose(rig);}
+        var nail=(rig.limbs[0].wrist-decoy).sqrMagnitude<(rig.limbs[1].wrist-decoy).sqrMagnitude?
+            rig.limbs[0].wrist:rig.limbs[1].wrist;
+        int scalp=Simulation.Trace(w,roster[0].head,(a.sample.skull-roster[0].head).normalized,15,out bool skullHit,out _);
+        Debug.Log($"HA_RAKE {a.state} mouth={rig.Mouth.y:F3} L={rig.limbs[0].wrist} R={rig.limbs[1].wrist} claw={nail} aim={scalp} critical={skullHit}");
+        Check(a.state==BehaviourState.Investigate&&rig.Mouth.y<1.93f&&GroundDistance(nail,decoy)<.55f&&nail.y<.66f&&scalp==0&&skullHit,
+            "the articulated floor search reaches the impact and the lowered head remains hittable");
+        var freshJoin=JsonUtility.FromJson<Mission>(JsonUtility.ToJson(w));
+        var sideView=Quaternion.Euler(0,a.yaw,0)*X;
+        int firstRay=Simulation.Trace(freshJoin,a.sample.skull+sideView*2.42f,-sideView,4,out bool temple,out _);
+        Check(firstRay==0&&temple,"a late join can hit the lowered temple before receiving its first rendered pose");
+        for(int j=0;j<170&&a.state==BehaviourState.Investigate;j++)sim.Tick(simFrame);
+        Check(a.state==BehaviourState.Stalk&&w.health[0]==100,
+            "a quiet operator can let the adult inspect an empty patch and walk away");
+        Drop();var secondDrop=Plan.Arrival+Z*.573f;
+        sim.Noise(0,secondDrop,13.36f);sim.Tick(simFrame);
+        Check(a.state==BehaviourState.Chase&&GroundDistance(a.gaze,secondDrop)<.031f,
+            "a second nearby clatter redirects the search even while the first noise is remembered");
+        Debug.Log($"HA_INQUIRY pump={reach:F3} tilt={tilt:F2} floorGap={GroundDistance(nail,decoy):F3}");
+        Start(7.44f);a.Enter(BehaviourState.Chase);a.age=1.21f;
+        if((a.eventId+w.run)%2==0)a.eventId++;
+        w.time=13;sim.Tick(simFrame);
+        var last=a.pos;
+        bool feint=a.state==BehaviourState.Withdraw;
+        for(int k=0;k<137&&a.state==BehaviourState.Withdraw;k++)sim.Tick(simFrame);
+        Check(feint&&GroundDistance(a.pos,last)>1.13f&&a.state==BehaviourState.Watch,
+            "an observed hunter can back off, turn and wait after reaching cover");
+        Start(1.77f);Pose(BehaviourState.Windup,.679f);
+        float contactAge=-1,contactDist=0;
+        for(int k=0;k<57;k++){
+            sim.Tick(simFrame);rig.Tick(a,simFrame,w.time);a.SampleHitPose(rig);
+            if(w.health[0]<100){contactAge=a.age;contactDist=GroundDistance(a.pos,roster[0].root);break;}
+        }
+        Check(contactAge>=.112f&&contactAge<=.276f&&contactDist>1.182f&&(w.claws&7)==1,
+            "live rig records the striking adult during the reaching arc before recovery");
+        Debug.Log($"HA_CONTACT t={contactAge:F4} distance={contactDist:F3}");
+
+        // Sample the skin itself, including teeth and all fingers. A low
+        // operator and an operator ducking after commitment need clearance
+        // during ordinary combat as well as the separate last-sight scene.
+        var skin=meshes[0];
+        var baked=new Mesh();var points=new System.Collections.Generic.List<Vector3>(24000);
+        float nearestEye=100;int posed=0;
+        for(int form=0;form<3;form++){
+            float height=form==0?1.85f:form==1?.94f:1.68f;
+            Start(form==1?1.192f:1.58f);rig.Hide();
+            Operator(0,Plan.Arrival,height);
+            a.gaze=roster[0].head;a.victim=0;a.eventId=1+4*form;
+            a.Enter(BehaviourState.Windup);
+            for(int k=0;k<84;k++){
+                if(k==36)Operator(0,Plan.Arrival+X*.21f,form==2?1.15f:height);
+                sim.Tick(simFrame);rig.Tick(a,simFrame,w.time);a.SampleHitPose(rig);
+                if(a.state!=BehaviourState.Strike||k%2!=0)continue;
+                skin.BakeMesh(baked,true);baked.GetVertices(points);posed++;
+                var mat=skin.transform.localToWorldMatrix;
+                foreach(var p in points){
+                    Vector3 offset=mat.MultiplyPoint3x4(p)-roster[0].head;
+                    offset.x=Mathf.Abs(offset.x)-.032f;
+                    nearestEye=Mathf.Min(nearestEye,offset.sqrMagnitude);
+                }
+            }
+        }
+        Destroy(baked);
+        Check(posed>=27&&nearestEye>.105f*.105f,"three combat swipes clear both eyes when standing, crouched or ducking late");
+        Debug.Log($"HA_SWIPE_CLEARANCE frames={posed} closest={Mathf.Sqrt(nearestEye):F4}");
+
+        for(int variety=0;variety<3;variety++){
+            Start(19.42f);a.Enter(BehaviourState.Watch);
+            var egg=w.eggs[0];egg.live=true;egg.strain=variety;
+            egg.spot=Plan.Arrival+Z*8.94f;egg.left=.0031f;
+            sim.Tick(simFrame);
+            bool cries=a.state==BehaviourState.Chase;
+            bool shell=!egg.live&&w.beings[1].state==BehaviourState.Emerging;
+            for(int k=0;k<76;k++)sim.Tick(simFrame);
+            Check(shell&&cries==(variety==2)&&
+                w.beings[1].state==(variety==1?BehaviourState.Watch:BehaviourState.Chase),
+                "clutch outcome "+variety+" preserves the emergence interval and its alarm");
+        }
         rig.Hide();Destroy(rig.root.gameObject);
         ClutchProof();
     }

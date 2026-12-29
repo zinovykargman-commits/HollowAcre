@@ -72,7 +72,7 @@ public class Suit {
     public Vector3 holster=>pelvis+Quaternion.Euler(0,chestYaw,0)*new Vector3(.296f*core.localScale.x,.029f*core.localScale.y,.12f*core.localScale.x);
     public float leftReach=1,rightReach=1;
     public bool footstep;
-    readonly Transform shadow;
+    readonly Transform shadow,seal;
     readonly Transform[] watch=new Transform[4];
     readonly Transform vital;
     readonly Renderer line;
@@ -126,6 +126,7 @@ public class Suit {
         kit=MeshFile.Read("Art/Operator").Spawn(parent,Art.fabric);
         root=kit.root;core=kit["Core"];head=kit["Helmet"];
         kit.Parent("Light","Helmet");kit.Show("Helmet",!local);
+        seal=kit.Has("Seal")?kit["Seal"]:null;kit.Show("Seal",!local);
         for(int j=0;j<3;j++){kit.Parent("Slot"+j,"Core");slots[j]=kit["Slot"+j];}
         for(int i=0;i<2;i++){
             string s=i==0?".L":".R";
@@ -160,7 +161,7 @@ public class Suit {
         float target=down&&!local?1:0;
         collapse=reset?target:Mathf.MoveTowards(collapse,target,dt*(target>0?2.9f:2.13f));
         float sink=Kinetics.Ease(collapse);
-        float d=Mathf.Lerp(Kinetics.PhysicalDrop(height,body.head.y,body.headRot),.719f*scale,sink);
+        float d=Mathf.Lerp(Kinetics.PhysicalDrop(height,body.head.y-body.root.y,body.headRot),.719f*scale,sink);
         drop=reset?d:Mathf.Lerp(drop,d,Damp(21,dt));
         // The rig must rotate in the same tracking frame as the head and controllers
         // on a snap turn or re-centre. Otherwise a lagging shoulder can cross the eyes.
@@ -176,7 +177,7 @@ public class Suit {
         float tip=Mathf.SmoothStep(0,1,Mathf.Clamp01(speed*.8f));
         float swing=tip*Mathf.Sin(gait);
         float bounce=(.01f*Mathf.Cos(2*gait)-.012f)*tip;
-        pelvis=ground+Y*(.947f*scale-drop*.866f+bounce)-forward*((.128f*bend+.016f)*scale)+right*(swing*.027f);
+        pelvis=ground+Y*(body.root.y+.947f*scale-drop*.866f+bounce)-forward*((.128f*bend+.016f)*scale)+right*(swing*.027f);
         Vector3 upright=new Vector3(width,scale,width);
         var hips=kit["Hips"];
         hips.SetPositionAndRotation(pelvis,facing*Quaternion.Euler(bend*7,swing*5,-swing*2));
@@ -188,14 +189,20 @@ public class Suit {
         float ceiling=body.head.y-clearance-.191f*scale-.109f;
         if(!down||local)chest.y=Mathf.Min(chest.y,ceiling);
         core.SetPositionAndRotation(chest,
-            facing*Quaternion.Euler(incline+breath*.68f,-swing*3,swing*1.51f));
+            facing*Quaternion.Euler(incline+breath*.3f,-swing*3,swing*1.51f));
         core.localScale=upright;
         center=core.TransformPoint(0,.328f,0);
         if(!local){
             var chin=core.TransformPoint(.026f,.517f,.067f);
             head.SetPositionAndRotation(Vector3.Lerp(body.head-body.headRot*(Z*.121f*width),chin,sink),
-                Quaternion.Slerp(body.headRot*Quaternion.Euler(breath*.96f+talking*4,0,0),facing*Quaternion.Euler(49+breath*2.5f,9,-6),sink));
+                Quaternion.Slerp(body.headRot,facing*Quaternion.Euler(49+breath*2.5f,9,-6),sink));
             head.localScale=Vector3.one*width;kit.Show("Light",(body.flags&Torch)!=0);
+            if(seal){
+                Vector3 a=core.TransformPoint(0,.443f,-.015f),b=head.TransformPoint(0,-.017f,-.024f);
+                var v=b-a;
+                seal.SetPositionAndRotation(a,Quaternion.FromToRotation(facing*Y,v)*facing);
+                seal.localScale=new Vector3(width,Mathf.Max(.34f,v.magnitude/.163f),width);
+            }
         }
         shadow.position=ground+Y*(ground.z< -50?.016f:Yard.Grade(ground.x,ground.z)+.009f);
         footstep=false;
@@ -204,9 +211,9 @@ public class Suit {
             int i=(start+pass)%2;
             float s=i*2-1;
             var leg=feet[i];
-            Vector3 goal=ground+right*(s*(.128f+.073f*bend)*width)+forward*(s*.047f-.032f*scale)+Y*(.104f*scale);
+            Vector3 goal=ground+right*(s*(.136f+.089f*bend)*width)+forward*(s*.047f-.032f*scale)+Y*(.104f*scale);
             if(reset)leg.Place(goal,chestYaw+s*6);
-            if(!leg.stepping&&!feet[1-i].stepping&&(GroundDistance(goal,leg.point)>.214f*scale||Mathf.Abs(Mathf.DeltaAngle(leg.angle,chestYaw))>43)){
+            if(!leg.stepping&&!feet[1-i].stepping&&(GroundDistance(goal,leg.point)>(speed<.09f?.079f:.214f)*scale||Mathf.Abs(Mathf.DeltaAngle(leg.angle,chestYaw))>43)){
                 leg.Step(goal+Vector3.ClampMagnitude(velocity*.102f,.315f*scale));
                 next=1-i;
             }
@@ -220,8 +227,8 @@ public class Suit {
                 bootAngle=Quaternion.Slerp(bootAngle,facing*Quaternion.Euler(i==0?0:67,i==0?-11:18,0),sink);
             }
             if(joint.z> -50)joint.y+=Yard.Grade(joint.x,joint.z);
-            var knee=Kinetics.Solve(hip,joint,forward+right*s*(.234f+.276f*bend),.433f*scale,.419f*scale);
-            if(i==1&&sink>0)knee=Vector3.Lerp(knee,ground+facing*new Vector3(.207f,.092f,.083f)*scale,sink);
+            var knee=Kinetics.Solve(hip,joint,forward+right*s*(.147f+.292f*bend),.433f*scale,.419f*scale);
+            if(i==1&&sink>0)knee=Vector3.Lerp(knee,ground+Y*body.root.y+facing*new Vector3(.207f,.092f,.083f)*scale,sink);
             Kinetics.Sleeve(femur[i],hip,knee,facing,.43f,width);
             Kinetics.Sleeve(shin[i],knee,joint,facing,.412f,width);
             shoe[i].SetPositionAndRotation(joint,bootAngle);shoe[i].localScale=upright;
@@ -273,7 +280,16 @@ public class Suit {
             float pull=Mathf.Clamp01((dir.magnitude-.508f*armScale)/(.157f*armScale));
             shoulder+=Vector3.ClampMagnitude(dir,.62f)*(.095f*pull)+Y*.019f*pull;
             Vector3 bend=right*s*(.68f+.43f*Mathf.Max(0,Vector3.Dot(dir,-Y)))-Y*.93f-forward*.48f;
-            var elbow=Kinetics.Solve(shoulder,wrist,bend,.326f*armScale,.297f*armScale);
+            // At full extension the shoulder blade reaches forward. If one
+            // hand is constrained by a foregrip, distribute residual reach
+            // over both sleeve sections without moving either grip.
+            float reachNow=(wrist-shoulder).magnitude;
+            if(reachNow>.577f*armScale){
+                float stretch=Mathf.InverseLerp(.577f*armScale,.738f*armScale,reachNow);
+                shoulder+=forward*(.026f*stretch*w)-right*(s*.017f*stretch*w);
+            }
+            float fitted=Mathf.Max(armScale,(wrist-shoulder).magnitude/.608f);
+            var elbow=Kinetics.Solve(shoulder,wrist,bend,.326f*fitted,.297f*fitted);
             Kinetics.Sleeve(arm[i],shoulder,elbow,rot,.322f,w);
             Vector3 foreAxis=(wrist-elbow).normalized;
             var natural=Quaternion.FromToRotation(rot*Vector3.down,foreAxis)*rot;

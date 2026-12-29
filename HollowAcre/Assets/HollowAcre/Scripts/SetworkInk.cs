@@ -82,7 +82,9 @@ public sealed partial class Yard {
         Batch b=PressBatch(plate,center);
         var uv=regions[(int)plate];
         var normal=Vector3.Cross(top,right).normalized;
-        var ink=Pigment("f1e9d8",.611f);
+        // The head torch can approach within a few centimetres of a dial.
+        // Keep aged dial paper below white while retaining the fine tick marks.
+        var ink=Pigment(farmPlot?"bcb29b":"f1e9d8",farmPlot?.802f:.611f);
         int initial=b.p.Count;
         for(int j=-1;j<sides;j++){
             float a=j*Mathf.PI*2f/sides;

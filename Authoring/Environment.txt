@@ -28,24 +28,108 @@ X -2.019, Y 1.333, Z -20.4. Its face is 0.164 high and 0.163 across.
 The cryo plungers and gate switch use Containment.Pad and Deflection.
 
 Yard.Grade(x,z) samples the displayed triangle or the relevant sill or floor.
+Yard.WalkHeight(x,z) applies only to movement in the eastern drain. It caps
+the camera base correction at 98 mm. Banks and reeds supply the rest of the
+ditch profile. LandscapeDrain.cs draws each bank as a continuous strip,
+with separate rows for the waterline, rounded shoulder and earth behind it.
+Keep the inner toe of that strip outside the walking and gear path.
+Underground movement stays level. The grade query delegates
+to LowWater.Grade so loose gear rests on the raised lift floor.
 The armory has its own level floor. The field's coarse support plane is used
 during navigation construction, with a separate mesh to support loose gear.
-If the ground changes, check mags in both wheel ruts, at all three thresholds
-and beside the recovery vehicle.
+If the ground changes, check mags in the wheel ruts, at the three main
+thresholds, in the workshop, in the drain and beside the recovery vehicle.
+
+Field layout and fixtures
+-------------------------
+
+The outer fence runs from X -28 to +28 and Z -27 to +30. The through-bay of
+the service shed connects the yard to the western bypass. An intake vessel
+partially screens the bypass, which continues around the pump house to the
+rear of the barn. The eastern drain crosses the old intake works behind
+the hatchery. A walk-in wash locker stands against its north wall.
+
+Equipment in LandscapeFixtures.cs uses the same order across quality tiers.
+Each bit is the alternate position of a fixture. Keep IDs stable when
+editing the site so the view, host decision and late joins agree.
+
+  0-3    pump, hatchery, barn and workshop disconnects
+  4      workshop sliding leaf, with an inside and outside pull
+  5-6    upper and lower drawers in the maintenance bench
+  7      welding cart on the workshop floor
+  8      gate to the livestock stall
+  9      wash locker leaf, with an inside and outside pull
+
+Keep each moving collider in the mechanism's rest coordinates. MovingBounds
+covers the entire sweep. A separate actor check excludes occupied moves.
+The clock and run seed drive independent brownouts in LandscapeStorm.cs.
+Their four channels are read by the farm materials and the lamp and fan
+motion systems. Rainfield.shader masks the buildings and wash locker.
+Update that roof mask when adding or moving shelter. Check that no drops
+appear inside and that the other operations remain dry.
+
+FarmscapeRepair.cs dresses the workshop bench. The jaws hold a bent part
+from the drain grille. The shield, service tools and glove rest on the top
+at Y 1.146. Leave the lower bay open for crouching. FarmscapeRainWorks.cs
+adds the two distinct grilles, brackets, outlet, cask fittings and flattened
+crop. Keep the outflow clear of stalks. LandscapeCover.cs bends the standing
+corn where two tracks lead down into the ditch.
+
+LandscapeRain.cs maintains two small, fixed-topology meshes using a single
+Runoff material. The west spout feeds the drum centred at X -22.16, Z -20.637.
+The open drain near X 26.71, Z 6.876 supplies a second flow. The footfall
+rings follow the local visitor when the visible grade is below -85 mm in
+the drain. They are local cosmetic details and expire after 1.15 seconds.
+Keep Runoff.shader in sync with both outlet positions and the water level.
+The player can walk between both ends of the channel with no trigger or
+physics body in the water. The two renderers sleep out of range.
+
+LandscapeRecovery.cs exposes Yard.RecoveryLights(progress, dt). The farm
+calls it with a normalized extraction fraction. It scales the lighting
+sequence to the 1.692 second pull. Call with zero on cancellation or reset.
+The running lamps, gauge lights and radio come on first. The starter load
+dims them briefly. The low beams rise and the amber flasher continues at
+full extraction. LandscapeTruck.cs batches the circuits, the short throw
+on the platform and the two patches of road into one additive draw while
+the truck is powered. Recovery.shader samples both terrain layers and
+the puddle normals at the projected surface. Keep its lamp origins and
+the terminal pedestal with the vehicle if the truck is moved. The older
+Flare material can display the three circuits if the dedicated shader is
+unavailable. The vehicle and the recovery switch stay fixed throughout.
+
+The local flashlight samples a two-dimensional cone in Atmosphere.Tick.
+LandscapeBeam.cs refines hits against the engine, welding cart, stall gate
+and wash locker, preserving the boxes used for movement and sight. A
+sample that passes through a gap continues to the next surface. There is
+one shortcut for the clear strip between the cart and the inside of the
+south wall at Z -21.7175. Update that test if obstructions are added there.
+Keep the three moving parts bound to their own pivots and the original
+mask dimensions in proportion to the rails, wheels, bottles and slats.
+This pass affects the local lamp. Teammate lights use vertex lighting.
 
 Occlusion and batching
 ----------------------
 
-Each building has one open entrance. Wired glazing and the repaired rear
-doors are opaque. LandscapeSight.cs groups static room fixtures and tests
-their bounds against expanded doorway openings. It leaves working contacts,
-bodies, moving equipment, effects and physics independent. The culling input
-is the head centre, or the posed camera for a gallery capture. Both eyes use
-the same result. Upper and overhead inspection cameras retain all groups.
+The workshop has two entrances. The three nest rooms have one each.
+Wired glazing and the repaired rear doors are opaque. LandscapeSight.cs
+tests fixed bounds or the full swept bounds of moving scenery against
+expanded doorway openings. The workshop test assumes both doors are fully
+open. Only the renderer can be hidden. The test never touches colliders,
+controls, actors or network state. Both eyes use the same tracked head
+centre, or a gallery's posed camera. Overhead cameras retain all groups.
+
+LandscapeWalls.cs uses rectangles inscribed in solid cladding and masonry.
+A group can disappear only when the entire bounds, including headroom and
+an allowance for both eyes, fall behind a qualifying wall. Keep these
+rectangles clear of any new opening. Use smaller occluders near a door.
+The camera check runs again after 50 mm of head travel. Wall margins cover
+that distance in addition to the eye separation and tracking allowance.
 
 When adding interior detail, call y.Interior(room,group) for a group with
-a tight bounding box. Use room 1 for the pump house, 2 for the hatchery and
-3 for the barn. Return to y.Interior(0) before adding anything exterior.
+a tight bounding box. Use room 1 for the pump house, 2 for the hatchery,
+3 for the barn and 6 for the workshop. Return to y.Interior(0) before
+adding anything exterior. Use y.Detail(id) to keep a dense outdoor prop
+together, then reset it with y.Detail(0).
 If you open another door, remove a wall or make glass transparent, update the
 opening tests and check both sides of every entrance before using the result.
 Keep the order of light-map faces the same in both quality tiers.
@@ -99,7 +183,7 @@ describe occluders, L gives light positions and S gives contact ellipses.
 
 Rebuild the QA player so it imports the new resources. Check HA_BAKE in its
 log. Both numbers for each map should match on a full-detail run and with
-ACRE_REDUCED set to 1. Check the issue counter, all three doorways looking in
+ACRE_REDUCED set to 1. Check the issue counter, all five doorways looking in
 and out, valves, warm and frozen clutches and the route back to the truck.
 Desktop captures can check alignment and visibility. Measure frame time,
 stereo comfort and controller reach on the target headset.

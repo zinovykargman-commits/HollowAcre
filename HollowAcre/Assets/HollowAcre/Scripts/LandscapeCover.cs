@@ -6,21 +6,21 @@ public static partial class Site {
     static Vector3 Rooted(float x,float z,float sink=.027f)=>P(x,Yard.Grade(x,z)-sink,z);
     static readonly string[] strawTones={"cecba9","c8d1b1","dabe94","d1cca8","a7b195","b9b598","d3c39f"};
     static readonly string[] brierTones={"7e7653","77764f","898055","857453","58563f","716044","7a6848"};
-    static void Grass(Yard y,Vector3 p,float h,int seed,Leaf cut=Leaf.Straw,bool broad=false){
+    static void Grass(Yard y,Vector3 p,float h,int seed,Leaf cut=Leaf.Straw,bool broad=false,Vector3 spread=default){
         var axis=Quaternion.Euler(0,seed*137.508f%360,0)*X;
         float w=h*(broad?2.29f:1.464f)*(.923f+.206f*Mathf.Sin(.593f*seed));
         var v=P(-.141f+.112f*Mathf.Sin(.431f*seed),1,.097f*Mathf.Cos(.643f*seed))*h;
         var f=Vector3.Cross(axis,Y);
         var n=(Y*.726f+.365f*f).normalized;
         string tone=strawTones[(seed*5+3)%strawTones.Length];
-        var centre=p+v*.486f;
+        var centre=p+spread+v*.486f;
         float curl=broad||h>.423f?w*.164f:0;
         y.Brush(cut,centre,axis*w,v,tone,h,curl,n,.356f);
         y.ShadePatch(p,.097f+w*.699f,.052f+w*.464f,.593f,-Mathf.Atan2(axis.z,axis.x)*Mathf.Rad2Deg);
         if(broad||seed%4!=0) {
             var d=Quaternion.AngleAxis(66+seed%49,Y)*axis;
             var swayed=(v+P(-.052f,.023f,.032f)*h)*(.792f+.021f*(seed%14));
-            y.Brush(seed%3==0?Leaf.Bend:cut,p+swayed*.49f+axis*.041f*h,d*w*.881f,swayed,
+            y.Brush(seed%3==0?Leaf.Bend:cut,p+spread+swayed*.49f+axis*.041f*h,d*w*.881f,swayed,
                 strawTones[seed%7],h,0,(Y+.36f*d).normalized,.348f);
         }
     }
@@ -44,10 +44,10 @@ public static partial class Site {
         var save=y.rng;
         y.rng=new System.Random(170294);
         int s=0;
-        for(int k=0;k<4;k++)for(int j=0;j<52;j++){
+        for(int k=0;k<4;k++)for(int j=0;j<57;j++){
             float d=.204f+y.R(.42f,2.894f);
-            float r=-25.5f+j+y.R(-.42f,.415f);
-            var p=Rooted(k==0?25+d:k==1?-25-d:r,k==2?28+d:k==3?-24-d:r+2,.131f);
+            float r=-28f+j+y.R(-.42f,.415f);
+            var p=Rooted(k==0?28+d:k==1?-28-d:r,k==2?30+d:k==3?-27-d:r+1.5f,.131f);
             float h=y.R(.89f,2.726f)*(.96f+.29f*Mathf.Sin(j*.23f+k*1.83f));
             if(!Quest2||j%4!=1)Brier(y,p,h,++s,false);
             if(j%2==1)continue;
@@ -56,7 +56,7 @@ public static partial class Site {
         }
         for(int i=0;i<27;i++){
             var dir=Quaternion.Euler(0,i*137.508f,0)*Z;
-            var at=dir*(y.R(28.16f,35.3f)/Mathf.Max(Mathf.Abs(dir.x),Mathf.Abs(dir.z)));
+            var at=dir*(y.R(31.17f,37.3f)/Mathf.Max(Mathf.Abs(dir.x),Mathf.Abs(dir.z)));
             var p=Rooted(at.x,at.z,.33f);
             float h=y.R(5.446f,12.829f);
             Vector3 v=p+Y*h+X*y.R(-2.461f,.737f)+Z*y.R(-.84f,1.71f);
@@ -87,6 +87,8 @@ public static partial class Site {
             if(Mathf.Abs(x)<2.22f||Mathf.Abs(z+1.91f)<1.38f&&Mathf.Abs(x)<13.12f)return false;
             if(Mathf.Abs(x)<4.55f&&z>1.653f&&z<10.69f)return false;
             if(z<-16.153f&&x<.76f&&x>-10.614f)return false;
+            if(x< -12.51f&&x> -22.295f&&z> -22.181f&&z< -13.432f)return false;
+            if(x>23.393f&&x<27.119f&&z> -24.15f&&z<26.27f)return false;
             if(z>13.55f&&z<26.8f&&Mathf.Abs(x)<8.69f)return false;
             if(z>-9.64f&&z<5.53f&&Mathf.Abs(x)>12.32f&&Mathf.Abs(x)<23.84f)return false;
             return true;
@@ -113,7 +115,7 @@ public static partial class Site {
         }
         // Staggered drifts of broom sedge, dock and volunteer oats.
         for(int j=0;j<198;j++){
-            float x=y.R(-24.3f,24.3f),z=y.R(-23.72f,27.52f);
+            float x=y.R(-27.35f,26.233f),z=y.R(-26.186f,29.316f);
             if(!Clear(x,z)||z<-10&&x>9||Mathf.Abs(x)<3.15f)continue;
             float size=y.R(.181f,.584f);
             float margin=Mathf.Max(Mathf.Abs(x)-20,Mathf.Abs(z-2)-22);
@@ -126,6 +128,7 @@ public static partial class Site {
                 var a=P(x,0,z)+dir*(span*y.R(-1,1))+P(y.R(-.35f,.33f),0,y.R(-.31f,.34f));
                 var h=size*y.R(.659f,1.39f);
                 if(!Clear(a.x,a.z)||Quest2&&k%3==2)continue;
+                if(a.x>15.593f&&a.x<20.362f&&a.z>5&&a.z<7.419f)continue;
                 Leaf cut=k%7==0?Leaf.Dock:k%3==1?Leaf.Rush:j%3==2?Leaf.Bend:Leaf.Straw;
                 Grass(y,Rooted(a.x,a.z),h,++seed,cut,k==1);
             }
@@ -134,9 +137,9 @@ public static partial class Site {
         // Broken fence-line hedges growing inward, leaving the lane sightlines.
         for(int j=0;j<112;j++){
             int k=j%4;
-            float w=y.R(-23.91f,23.91f);
-            float x=k==0?y.R(23.44f,25):k==1?y.R(-25,-23.51f):w;
-            float z=k==2?y.R(26.839f,28):k==3?y.R(-24,-22.826f):w+1.945f;
+            float w=y.R(-26.914f,26.966f);
+            float x=k==0?y.R(27.16f,27.968f):k==1?y.R(-27.931f,-26.52f):w;
+            float z=k==2?y.R(28.801f,30):k==3?y.R(-27,-25.762f):w+1.551f;
             var h=y.R(.588f,1.911f);
             if(!Clear(x,z)||Quest2&&j%4==2)continue;
             if(j%3==2)Brier(y,Rooted(x,z),h,++seed,true);
@@ -178,7 +181,17 @@ public static partial class Site {
             }
             var baseP=Rooted(x,z,.057f);
             y.ShadePatch(baseP,.557f,.739f,.49f);
-            var vector=P(-.159f+s,1,b)*h;
+            // The tractor made a broad turn toward the two low crossings.
+            // Keep the root balls, bend the dry crop away from its wheel tracks
+            // and leave a ragged fringe low enough to see the distant banks.
+            float fork=x-14.673f;
+            float low=-15.641f+.857f*Mathf.Min(3.53f,fork)+.402f*Mathf.Max(0,fork-3.53f);
+            float high=-15.691f-.851f*Mathf.Min(4.429f,fork)+1.129f*Mathf.Max(0,fork-4.429f);
+            float delta=Mathf.Abs(z-low)<Mathf.Abs(z-high)?z-low:z-high;
+            float hit=Mathf.SmoothStep(1,0,Mathf.InverseLerp(.557f,1.873f,Mathf.Abs(delta)-b*.638f));
+            hit*=Mathf.SmoothStep(0,1,Mathf.InverseLerp(-1.22f,.46f,fork));
+            h*=1-.836f*hit;
+            var vector=P(-.159f+s,1,b)*h+P(.244f,0,.413f*Mathf.Sign(delta))*hit;
             Vector3 side=Quaternion.Euler(0,row*9.173f+plant*127.509f,0)*X;
             var tone=strawTones[(row+plant*3)%7];
             y.Brush(plant%3==1?Leaf.Corn:Leaf.Maize,baseP+vector*.49f,side*h*.851f,vector,tone,h*.673f,.136f*h,Y,.23f);

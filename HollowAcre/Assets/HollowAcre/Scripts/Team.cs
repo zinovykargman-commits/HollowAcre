@@ -62,7 +62,9 @@ public partial class Officer {
 public partial class Teammate {
     public readonly Suit body;
     public readonly Transform root;
-    readonly TextMesh title;
+    readonly TextMesh title,tape;
+    readonly Transform backing;
+    string sewn;
     readonly GunView[] guns=new GunView[2];
     readonly Transform[,] supplies=new Transform[2,3];
     readonly Transform[] mag=new Transform[2];
@@ -73,6 +75,10 @@ public partial class Teammate {
         ground=Node("Unit "+(index+1),parent);
         body=new Suit(ground);root=ground;
         title=Label(ground,"",Vector3.zero,.069f,Mint,true);
+        // Between the two webbing cinches on the hydration pack.
+        backing=Node("Callsign tape",body.core,new Vector3(0,.337f,-.286f));
+        Solid(backing,"Loop fabric",Vector3.zero,new Vector3(.124f,.041f,.009f),"242924",.89f);
+        tape=Label(backing,"",new Vector3(0,.0007f,-.0058f),.0256f,"b9b596",true);
         badge=Node("Helmet tag",body.head);
         Solid(badge,"Unit",new Vector3(0,.066f,-.171f),new Vector3(.105f,.052f,.019f),"1b2d2b");
         Label(badge,"0"+(index+1),new Vector3(0,.066f,-.184f),.029f,Mint,true);
@@ -97,11 +103,22 @@ public partial class Teammate {
         float d=GroundDistance(p.root,eye);bool down=hp<=0;
         body.Detail(d);body.Fit(p,dt);Replicas(eye,dt);
         if(body.footstep&&d<12)sound.Step(p.root,Plan.Building(p.root)!=0,false,.31f);
+        float behind=Vector3.Dot(body.core.forward,(body.core.position-eye).normalized);
+        bool near=behind>.097f&&d<4.88f;
+        if(near!=backing.gameObject.activeSelf)backing.gameObject.SetActive(near);
+        if(near&&sewn!=name){
+            sewn=name;Change(tape,(name??"").ToUpperInvariant());
+            var width=tape.GetComponent<MeshRenderer>().localBounds.size.x;
+            tape.transform.localScale=Vector3.one*Mathf.Min(1,.11f/Mathf.Max(.01f,width));
+        }
         title.transform.position=body.head.position+Vector3.up*.294f;
         title.transform.localScale=Vector3.one*Mathf.Clamp(d*.218f,.67f,1.48f);
-        bool label=d<18&&d>.81f;
+        // Keep the call for help. Standing teammates should disappear
+        // into the dark at distance or when they pass behind a bulkhead.
+        bool label=d>.81f&&(down?d<18:d<9.25f&&!(behind>.49f&&d<2.41f)&&
+            !Physics.Linecast(eye,body.head.position,Walls,QueryTriggerInteraction.Ignore));
         if(title.gameObject.activeSelf!=label)title.gameObject.SetActive(label);
-        if(label){Face(title.transform,eye);Change(title,down?"AID   /   "+name:name);title.color=Hex(down?Red:Mint);}
+        if(label){Face(title.transform,eye);Change(title,down?"AID   /   "+name:name);title.color=Hex(down?Red:"b7c6b4");}
         int which=Mathf.Clamp(p.gun,0,2);
         if(old!=which){
             if(old>0){
@@ -136,6 +153,7 @@ public partial class Teammate {
         if(fired){
             sound.Play(i==0?"pistol":"carbine",v.muzzle.position,.734f,.992f,50);
             fx.Shot(v.muzzle.position,v.root.forward,i==1);
+            fx.remoteSurface?.Invoke(v.muzzle.position,v.root.forward);
             fx.Casing(v.ejection.position,v.root.right,false,i==1);
         }
     }

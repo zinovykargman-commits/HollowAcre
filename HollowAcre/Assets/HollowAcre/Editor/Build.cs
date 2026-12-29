@@ -33,10 +33,10 @@ public static class Build {
         EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(ScenePath,true)};
         PlayerSettings.companyName="Night Survey";
         PlayerSettings.productName="Hollow Acre";
-        PlayerSettings.bundleVersion="1.2.0";
+        PlayerSettings.bundleVersion="1.3.0";
         PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android,"com.nightsurvey.hollowacre");
         PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone,"com.nightsurvey.hollowacre");
-        PlayerSettings.Android.bundleVersionCode=10200;
+        PlayerSettings.Android.bundleVersionCode=10300;
         PlayerSettings.Android.minSdkVersion=(AndroidSdkVersions)29;
         PlayerSettings.Android.targetSdkVersion=(AndroidSdkVersions)36;
         PlayerSettings.Android.targetArchitectures=AndroidArchitecture.ARM64;
@@ -140,7 +140,7 @@ public static class Build {
             if(mobile)PlayerSettings.SetAdditionalIl2CppArgs(original??"");
         }
         Log("result="+r.summary.result+" bytes="+r.summary.totalSize+" time="+r.summary.totalTime+" errors="+r.summary.totalErrors);
-        if(r.summary.result!=BuildResult.Succeeded)throw new Exception("Build failed "+r.summary.result);
+        if(r.summary.result!=BuildResult.Succeeded||r.summary.totalErrors!=0)throw new Exception("Build failed "+r.summary.result+" / "+r.summary.totalErrors+" errors");
     }
 }
 }

@@ -1,102 +1,56 @@
 """Field operator, weatherproof load bearing kit. Z up, Y facing forward."""
-import sys,pathlib,math,random,bpy
-from mathutils import Matrix,Vector as V,Euler
-from math import cos,sin,pi,exp,sqrt
-root=pathlib.Path(__file__).resolve().parent
-sys.path.insert(0,str(root))
-from acre_mesh import export
-from cloth_finish import finish
-bpy.ops.wm.read_factory_settings(use_empty=True)
-scene=bpy.context.scene
-scene.unit_settings.system='METRIC'
-rng=random.Random(909)
-global group
-group='Core'
-pivots={}
-def tag(n,x,y,z):
-    global group
-    group=n;pivots[n]=(x,y,z)
-    return V(pivots[n])
-def sr(c):return ((int(c,16)/255+.055)/1.055)**2.4
-def color(n,hex,r=.72,lit=False):
-    mat=bpy.data.materials.new(n)
-    mat.diffuse_color=(*[sr(hex[i:i+2]) for i in (0,2,4)],1)
-    mat.roughness=r
-    if lit:mat['glow']=1
-    return mat
-cloth=color('Ripstop | petrol','384646',.91)
-pleat=color('Twill | abrasion','506062',.84)
-dark=color('Nylon | shadow','222b2e',.76)
-green=color('Aramid | olive','687059',.83)
-web=color('Weave | lichen','858468',.88)
-flex=color('Elastomer','181d21',.62)
-black=color('Aperture','0c1115',.52)
-rubber=color('Rubber | worn','323739',.62)
-plate=color('Composite | slate','525a55',.53)
-metal=color('Gunmetal','555d5f',.39)
-buckle=color('Clasp','92937d',.43)
-lens=color('Visor | HAZ','a36c32',.06)
-shade=color('Visor | low','48271c',.16)
-sheen=color('Mirror | cyan','86afaf',.11)
-visor=color('Rebreather','293439',.37)
-glass=color('Glass | dark','202732',.09)
-glow=color('EL | ID','9af8df',.1,True)
-tagcol=color('EL | amber','f69b36',.08,True)
-yellow=color('Cordura | high viz','d79942',.79)
-med=color('Trauma red','b1462f',.68)
-white=color('Patch | letters','cecbb2',.65)
-def obj(n,v,f,m,smooth=True,bev=0,tints=None):
-    me=bpy.data.meshes.new(n);me.from_pydata(v,[],f);me.materials.append(m);me.update()
-    ob=bpy.data.objects.new(n,me);bpy.context.collection.objects.link(ob);ob['part']=group
-    if smooth:
-        for q in me.polygons:q.use_smooth=True
-    if tints:
-        col=me.color_attributes.new(name='Tint',type='FLOAT_COLOR',domain='POINT')
-        for i,c in enumerate(tints):col.data[i].color=(c,c,c,1)
-    if bev:
-        mod=ob.modifiers.new('Bound edge','BEVEL');mod.width=bev;mod.segments=1;mod.harden_normals=True
-        mod=ob.modifiers.new('Normals','WEIGHTED_NORMAL');mod.keep_sharp=True
-    return ob
-def box(n,p,size,m,d=.0,rot=(0,0,0)):
-    x,y,z=(a*.5 for a in size);M=rot if isinstance(rot,Matrix) else Euler(rot).to_matrix()
-    v=[V(p)+M@V((x*i,y*j,z*k)) for k in (-1,1) for i,j in [(-1,-1),(1,-1),(1,1),(-1,1)]]
-    f=[(3,2,1,0),(4,5,6,7)]+[(i,(i+1)%4,(i+1)%4+4,i+4) for i in range(4)]
-    return obj(n,v,f,m,False,d)
-def strap(n,a,b,w,d,m,front=(0,1,0),bev=0):
-    a=V(a);b=V(b);z=(b-a).normalized();x=V(front).cross(z).normalized()
-    if x.length<.1:x=V((1,0,0)).cross(z).normalized()
-    y=z.cross(x).normalized()
-    return box(n,(a+b)/2,(w,d,(b-a).length),m,bev,Matrix([x,y,z]).transposed())
-def rings(n,rows,m,tones=None):
-    a=len(rows[0]);b=len(rows)
-    f=[(i*a+j,i*a+(j+1)%a,(i+1)*a+(j+1)%a,(i+1)*a+j) for i in range(b-1) for j in range(a)]
-    f.extend([tuple(range(a-1,-1,-1)),tuple(range((b-1)*a,b*a))])
-    return obj(n,[x for r in rows for x in r],f,m,tints=tones)
-def loft(n,levels,m,count=14,wr=0,fac=.91):
-    rows=[];tones=[]
-    for k,(z,x,y,w,d) in enumerate(levels):
+import sys, pathlib
+sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent))
+from kit_forms import *
+# Stitch and pad modules use radiused cross-sections. Wrist and magazine
+# pivots stay fixed in bind space when pieces gain extra detail.
+def case(n,p,sz,mat,soft=.49,wrinkle=.0012):
+    x,y,z=p;w,d,h=[v*.5 for v in sz];rows=[];tone=[]
+    for k,(zz,e) in enumerate([(-1,.7),(-.928,.921),(-.714,1),(.29,.996),(.7,.992),(.93,.91),(1,.7)]):
         row=[]
-        for j in range(count):
-            a=j*2*pi/count;f=wr*(.42*sin(5*a+z*19)+.23*sin(9*a-z*11)+.33*sin(3*a+z*31))
-            v=V((x+cos(a)*(w+f),y+sin(a)*(d+f),z+wr*.87*cos(2*a+z*18)))
-            row.append(v)
-            tones.append((.87+.14*cos(2*a)+.094*sin(a*7+z*27)+.05*rng.random())*(.7 if k==0 else 1))
+        for j in range(16):
+            a=2*pi*j/16;cb=cos(a);sb=sin(a)
+            v=wrinkle*(sin(a*3+5*zz)+.57*cos(a*5-zz*2))
+            row.append((x+math.copysign(abs(cb)**soft,cb)*(w*e+v),y+math.copysign(abs(sb)**soft,sb)*(d*e+v),z+h*zz+v))
+            tone.append(.96+.037*cos(a*4+4*zz)-(.15 if k==0 else 0))
         rows.append(row)
-    return rings(n,rows,m,tones)
-def curve(n,pts,r,m,count=8,ratio=1):
-    if isinstance(r,(float,int)):r=[r]*len(pts)
-    v=list(map(V,pts));rows=[];right=None
-    for j,p in enumerate(v):
-        axis=(v[min(j+1,len(v)-1)]-v[max(0,j-1)]).normalized()
-        if right is None:right=V((1,0,0)) if abs(axis.x)<.83 else V((0,1,0))
-        right=(right-axis*right.dot(axis)).normalized();up=axis.cross(right)
-        rows.append([p+r[j]*(right*cos(2*pi*i/count)+ratio*up*sin(2*pi*i/count)) for i in range(count)])
+    return rings(n,rows,mat,tone)
+def panel(n,p,w,h,thickness,curve_y,m,side=0):
+    # Convex panel following the knee or outer deltoid. Raised stitching
+    # follows the same surface and the welt turns in behind it.
+    x,y,z=p;rows=[]
+    for j,(v,r) in enumerate([(-1,.48),(-.94,.78),(-.69,.954),(-.15,1),(.43,.992),(.76,.92),(.957,.77),(1,.47)]):
+        row=[]
+        for k in range(20):
+            a=2*pi*k/20
+            u=math.copysign(abs(cos(a))**.8,cos(a))*r
+            t=math.copysign(abs(sin(a))**.66,sin(a))*thickness-curve_y*(u*u+.52*v*v)
+            row.append((x+u*w,y+t,z+h*v) if not side else (x+side*t,y-side*u*w,z+h*v))
+        rows.append(row)
     return rings(n,rows,m)
-def tube(n,a,b,r,m,count=9):return curve(n,[a,b],r,m,count)
-def oval(n,p,r,m,a=12,b=7):
-    return loft(n,[(p[2]-r[2]*cos(j*pi/b),p[0],p[1],r[0]*max(.04,sin(j*pi/b)),r[1]*max(.04,sin(j*pi/b))) for j in range(b+1)],m,a)
-def loop(n,z,x,y,w,d,h,m,scale=1):
-    return loft(n,[(z-h/2,x,y,w,d),(z+h/2,x,y,w*scale,d*scale)],m,16)
+def folds(n,x,shape,mat,seed):
+    rows=[];values=[];segments=20
+    for k,(z,w,d,cy,v) in enumerate(shape):
+        row=[]
+        for j in range(segments):
+            t=j*2*pi/segments
+            q=.0026*sin(3*t+17*z+seed)+.0021*cos(7*t-8*z+seed)
+            tuck=.008*sin(2*t+19*z+seed)+.004*sin(4*t-z*3)+.0075*cos(t+3*z)
+            row.append((x+cos(t)*(w+q),cy+sin(t)*(d+q),z+tuck))
+            values.append(v*(.927+.063*sin(t*3+17*z)+.048*cos(4*t-z*8)))
+        rows.append(row)
+    rings(n,rows,mat,values)
+    for j in (0 if x>0 else 10,15):
+        curve(n+' / double fell',[p[j] for p in rows[1:-1]],.0024,dark,5)
+    return rows
+piping=color('Faded binding','636b5c',.82)
+placket=color('Padded polyester','384449',.8)
+leather=color('Boot grain','353638',.51)
+trim=color('Oxide alloy','777466',.38)
+sealcloth=color('Hood | neoprene','1c2528',.8)
+ash=color('Grey tape','868777',.81)
+rivets=color('Phosphate','25292a',.41)
+
 # Flexible waist and a rigid carrier whose orientation is independent of pitch.
 tag('Hips',0,0,.947)
 loft('Gusset',[(.805,0,0,.092,.072),(.849,0,0,.161,.115),(.89,0,-.006,.18,.132),(.955,0,0,.175,.135),(1.045,0,0,.157,.118),(1.094,0,0,.146,.111)],cloth,18,.007)
@@ -106,7 +60,7 @@ box('Belt buckle',(0,.153,1.01),(.095,.032,.067),flex,.009)
 box('Bridge',(0,.172,1.01),(.069,.014,.041),metal,.004)
 for s in (-1,1):
     box('Belt tab',(s*.103,.121,1.006),(.029,.024,.083),web,.003,(0,0,-s*.433))
-    box('IFAK' if s<0 else 'Radio battery',(s*.201,.014,.964),(.094,.146,.152),green,.019)
+    case('IFAK' if s<0 else 'Radio battery',(s*.201,.014,.964),(.094,.146,.152),green,.53)
     box('Flap',(s*.242,.013,1.001),(.02,.14,.062),web,.007)
     box('Closure',(s*.256,.011,.971),(.013,.033,.068),dark,.002)
     if s<0:
@@ -158,19 +112,37 @@ for s in (-1,1):
         z=1.303+.075*u
         x=.128-.051*u
         tube('Edge stitch',(s*x,.154,z),(s*(x-.006),.155,z+.008),.00083,buckle,4)
-box('Foam back',(0,-.106,1.285),(.33,.128,.396),green,.037)
-box('Field pack',(0,-.197,1.258),(.31,.145,.363),dark,.046)
-box('Pack flap',(0,-.26,1.306),(.265,.053,.197),green,.025)
-for z in (1.18,1.236,1.293,1.35):
-    box('Webbing',(0,-.288,z),(.23,.017,.025),web,.002)
-    for i in (-1,0,1):box('Pack tack',(i*.073,-.298,z),(.014,.004,.023),dark)
+case('Plate bag / rear',(0,-.11,1.288),(.333,.131,.397),green)
+case('Hydration pack',(0,-.199,1.261),(.294,.134,.369),dark,.55,.004)
+case('Pack / expandable pocket',(0,-.248,1.231),(.237,.066,.233),green,.43,.002)
+case('Roll flap',(0,-.254,1.339),(.247,.057,.121),green,.43,.002)
+curve('Flap trim',[(-.118,-.27,1.317),(-.106,-.283,1.287),(-.052,-.284,1.279),(0,-.284,1.273),(.06,-.284,1.279),(.104,-.282,1.291),(.119,-.267,1.314)],.0044,piping,6)
+for z in (1.158,1.207,1.246):
+    for i in (-2,-1,0,1,2):
+        n=i*.041
+        y=-.285+abs(i)**2*.0019
+        box('Rear lash',(n,y,z),(.039,.009,.021),web,.002,(0,0,i*.054))
+        box('Fold',(n-.017,y-.005,z),(.002,.003,.02),green)
+for s in (-1,1):
+    curve('Panel zip',[(s*.114,-.253,1.135),(s*.12,-.262,1.157),(s*.123,-.264,1.267),(s*.111,-.267,1.344)],.0056,dark,6)
+    curve('Ear loop',[(s*.123,-.226,1.374),(s*.09,-.264,1.411),(s*.051,-.247,1.421),(s*.005,-.244,1.425)],.009,web,7)
+    box('Roll top buckle',(s*.077,-.291,1.308),(.044,.021,.048),rubber,.006)
+    box('Clasp bridge',(s*.077,-.303,1.313),(.033,.008,.011),trim,.002)
+    box('Roll cinch',(s*.077,-.283,1.313),(.024,.01,.147),web,.002)
+    for z in (1.163,1.248):
+        strap('Compression wrap',(s*.143,-.126,z),(s*.145,-.218,z+.022),.026,.012,green,(1,0,0))
+        box('Tension lock',(s*.146,-.226,z+.021),(.014,.036,.031),rubber,.003)
 
 for s in (-1,1):
     if s==-1:loop('Cummerbund',1.194,0,-.004,.193,.154,.163,green,1.062)
     for j in range(3):
         a=V((s*.191,-.011,1.142+j*.048))
-        strap('Side band',a-V((0,.082,0)),a+V((0,.082,0)),.027,.012,web,front=(1,0,0))
-    box('Pack stay',(s*.099,-.29,1.26),(.034,.018,.299),flex,.003)
+        for side in (-1,1):
+            b=V((s*.155,side*.116,1.141+j*.048))
+            u=V((s*.188,side*.058,1.143+j*.048))
+            strap('Side band',a,u,.026,.01,web,front=(1,0,0))
+            strap('Side band',u,b,.026,.01,web,front=(1,0,0))
+        box('Lockstitch / outer',(s*.199,-.014,1.142+j*.048),(.005,.008,.026),green,.001)
     belt=[(s*.112,.182,1.335),(s*.129,.124,1.453),(s*.149,.038,1.497),(s*.151,-.065,1.493),(s*.119,-.17,1.423),(s*.118,-.195,1.319)]
     for i in range(len(belt)-1):
         a=V(belt[i]);b=V(belt[i+1]);d=(b-a).normalized()
@@ -186,9 +158,13 @@ for s in (-1,1):
             tube('Harness stitching',a,a+V((.001,-.011,.004)),.00129,buckle,5)
     for k in range(3):
         box('Plate weave',(s*.066,.187,1.095+k*.049),(.133,.014,.026),web,.002)
-    box('Rescue strap',(s*.139,-.201,1.356),(.048,.113,.167),web,.007)
+    case('Drag loop sleeve',(s*.135,-.202,1.343),(.043,.097,.158),green,.52)
+    curve('Drag loop edge',[(s*.147,-.248,1.291),(s*.155,-.247,1.346),(s*.148,-.238,1.4),(s*.141,-.188,1.419),(s*.148,-.156,1.39)],.004,piping,6)
+    box('Drag slide',(s*.155,-.208,1.334),(.015,.078,.027),rubber,.003)
+    box('Pull ribbon',(s*.162,-.213,1.335),(.007,.04,.018),web,.002)
     box('Pull tab',(s*.134,-.266,1.371),(.03,.021,.076),yellow,.005)
-    box('Strobe',(s*.122,-.232,1.448),(.038,.069,.018),glow,.003)
+    box('Strobe housing',(s*.112,-.219,1.434),(.046,.073,.027),flex,.003)
+    box('Strobe',(s*.112,-.235,1.445),(.022,.024,.013),glow,.003)
 box('Patch',(0,.172,1.346),(.142,.012,.046),dark,.005)
 for j in range(4):box('IR',(j*.019-.03,.179,1.346),(.011,.004,.018),web if j!=3 else yellow,.001,(0,-.41,0))
 for z in (1.255,1.304):
@@ -196,7 +172,11 @@ for z in (1.255,1.304):
         box('Anchor tape',(s*.072,.182,z),(.136,.012,.023),green,.003)
         for i in range(4):
             box('Loop stitch',(s*(.016+.029*i),.19,z),(.003,.0026,.023),web,.0008)
-box('Transceiver',(-.207,-.088,1.376),(.063,.084,.146),flex,.009)
+case('Transceiver',(-.197,-.089,1.376),(.058,.083,.149),flex,.316,.0004)
+case('Radio pocket',(-.198,-.091,1.353),(.067,.09,.112),green,.43,.001)
+for z in (1.323,1.387):box('Radio wrap',(-.23,-.091,z),(.01,.085,.012),dark,.002)
+box('Call key',(-.227,-.091,1.426),(.01,.03,.024),rubber,.003)
+tube('Channel',(-.188,-.073,1.446),(-.188,-.073,1.463),.009,rivets,8)
 curve('Antenna',[(-.208,-.108,1.41),(-.216,-.122,1.534),(-.243,-.151,1.676)],[.008,.005,.004],rubber)
 curve('Comm lead',[(-.215,-.074,1.412),(-.221,.05,1.46),(-.157,.108,1.496),(-.115,.112,1.506),(-.072,.07,1.527)],.006,flex,7)
 # Three distinct open pouches, and only three
@@ -224,37 +204,76 @@ for j in range(3):
     box('Retainer',(x,y+.062,z),(.022,.009,.115),web,.002)
     box('Clasp',(x,y+.067,z-.015),(.027,.01,.028),flex,.004)
     for i in range(j+1):box('Slot chevron',(x+(i-j/2)*.012,y+.069,z+.039),(.006,.007,.017),yellow)
+# The scarf spans the live neck to shoulder joint. A stiff collar stays on
+# the jacket and a flexible central insert rolls under the respirator.
+tag('Seal',0,0,1.469)
+loft('Neck seal',[(1.452,0,0,.088,.093),(1.47,0,0,.09,.088),(1.487,0,0,.081,.079),(1.504,0,0,.086,.085),(1.522,0,0,.08,.077),(1.54,0,0,.087,.079),(1.567,0,0,.087,.084),(1.586,0,0,.084,.079),(1.621,0,0,.088,.083),(1.637,0,0,.079,.074)],sealcloth,18,.0031)
 tag('Helmet',0,0,1.659)
 oval('Balaclava',(0,-.006,1.651),(.105,.121,.135),flex,18,11)
-loft('Shell',[(1.654,0,-.034,.116,.12),(1.681,0,-.024,.137,.147),(1.715,0,-.015,.141,.161),(1.758,0,-.013,.132,.151),(1.79,0,-.019,.111,.132),(1.816,0,-.019,.072,.088),(1.823,0,-.023,.04,.042)],plate,23,.001)
+shellLevels=[(1.654,0,-.034,.116,.12),(1.681,0,-.024,.137,.147),(1.715,0,-.015,.141,.161),(1.758,0,-.013,.132,.151),(1.79,0,-.019,.111,.132),(1.816,0,-.019,.072,.088),(1.823,0,-.023,.04,.042)]
+loft('Shell',shellLevels,plate,28,.0002)
 loop('Headband',1.718,0,-.015,.143,.165,.029,rubber)
 loop('Front rim',1.701,0,-.013,.143,.162,.013,dark)
+for s in (-1,1):
+    for dir in (1,-1):
+        path=[]
+        for k,(z,_,y,w,d) in enumerate(shellLevels[2:]):
+            a=(.978 if dir==1 else 1.03)+k*.075
+            path.append((s*(w+.0025)*cos(a),y+dir*(d+.002)*sin(a),z+.0008))
+        curve('Cover / welt',path,.0028,dark,6)
+    curve('Crown / tensioner',[(s*.048,.137,1.73),(s*.08,.113,1.743),(s*.107,.081,1.749),(s*.123,.047,1.751),(s*.132,.008,1.749),(s*.132,-.048,1.745)],.004,green,6)
+    for j in range(3):
+        y=-.068+j*.031
+        tube('Accessory stud',(s*.131,y,1.747),(s*.137,y,1.748),.005,trim,7)
+for k in (-1,1):
+    strap('Counterweight strap',(k*.052,-.155,1.673),(k*.052,-.163,1.752),.023,.021,dark,(0,-1,0))
+case('Counterweight case',(0,-.158,1.703),(.133,.047,.063),rubber)
+box('Compat tab',(0,-.183,1.694),(.064,.006,.021),green,.001)
 # Wraparound respirator lenses, gasketing and bridge
 for s in (-1,1):
     for i in range(3):
         pts=[];faces=[];cols=[]
-        for j in range(11):
-            u=j/10;x=.007+u*.115
+        columns=16 if i==2 else 10;rows=8 if i==2 else 4
+        for j in range(columns+1):
+            u=j/columns;x=.007+u*.115
             f=.865+.224*math.sin(u*pi)-.37*u**4
-            for k in range(5):
-                t=k*.5-1
+            for k in range(rows+1):
+                t=k*2/rows-1
                 z=1.663+t*(.0512-i*.0066)*f-.012*u+.008*(1-u)**4
                 y=.141+.0054*i-.093*u**2.48-.012*t*t
                 pts.append((s*x,y,z));cols.append(.42+.58*(.5+.5*t))
-                if j<10 and k<4:
-                    a=j*5+k;q=(a,a+1,a+6,a+5)
+                if j<columns and k<rows:
+                    a=j*(rows+1)+k;q=(a,a+1,a+rows+2,a+rows+1)
                     faces.append(q if s>0 else q[::-1])
         obj('Amber lens' if i==2 else 'Gasket',pts,faces,[black,rubber,lens][i],True,tints=cols)
-    curve('Lens catchlight',[(s*.019,.145,1.69),(s*.051,.142,1.687),(s*.083,.117,1.679)],[.0015,.0028,.0004],sheen,6)
+    # Bent edge guard and the anchors for the chemical over-goggle.
+    def pane(u,t,extra=.00084):
+        z=1.663+t*.038*(.865+.224*math.sin(u*pi)-.37*u**4)-.012*u+.008*(1-u)**4
+        return (s*(.007+u*.115),.1518-.093*u**2.48-.012*t*t+extra,z)
+    for line in (-1,1):
+        curve('Armoured lens rim',[pane(u/14,line,.00185) for u in range(15)],.00265,rubber,6)
+    for u in (.09,.853):
+        a=pane(u,-.874,.0003);b=pane(u,-.874,.0039)
+        tube('Lens retainer',a,b,.0043,metal,8)
+        tube('Retainer recess',b,(b[0],b[1]+.00082,b[2]),.00198,black,6)
+    for u,t,du,dt in ((.814,.31,.086,-.209),(.786,.168,.043,-.081),(.18,-.748,.055,.109)) if s==1 else ((.662,-.726,.061,.144),(.719,-.7,.036,.154)):
+        curve('Visor nick',[pane(u,t),pane(u+du*.57,t+.54*dt),pane(u+du,t+dt)],[.00017,.000434,.000118],metal,4)
+    curve('Lens catchlight',[(s*.016,.147,1.692),(s*.04,.144,1.689),(s*.061,.132,1.685),(s*.084,.109,1.679)],[.0008,.0019,.0012,.0003],sheen,6)
+    curve('Goggle seal',[(s*.019,.138,1.703),(s*.054,.13,1.702),(s*.083,.102,1.699),(s*.105,.071,1.689),(s*.119,.05,1.666)],.0045,flex,7)
     box('Helmet rail',(s*.131,-.012,1.719),(.026,.144,.038),flex,.009)
     for j in range(3):box('Lug',(s*.145,-.06+.045*j,1.722),(.012,.023,.019),metal,.004)
-    oval('Ear seal',(s*.12,-.026,1.631),(.036,.065,.080),rubber)
-    box('Comms',(s*.145,-.034,1.637),(.043,.097,.119),green,.019)
+    oval('Ear seal',(s*.117,-.026,1.631),(.034,.065,.079),rubber)
+    case('Comms',(s*.14,-.034,1.637),(.048,.106,.13),green,.65,.0003)
     box('Service cover',(s*.168,-.031,1.639),(.01,.069,.068),plate,.006)
     box('Earmuff ID',(s*.174,-.046,1.657),(.004,.018,.013),yellow)
     curve('Band',[(s*.153,-.057,1.638),(s*.163,-.048,1.694),(s*.134,-.056,1.741),(s*.106,-.037,1.778)],.006,metal,7)
     strap('Face seal',(s*.055,.108,1.553),(s*.124,-.012,1.63),.029,.016,dark,(1,0,0),.002)
     strap('Clip',(s*.104,.075,1.626),(s*.129,.004,1.682),.03,.015,flex,(1,0,0),.003)
+# The coiled pickup runs from the left ear cup to a sealed mask contact.
+curve('Radio line',[(-.162,-.002,1.608),(-.168,.013,1.572),(-.156,.054,1.527),(-.14,.093,1.493),(-.114,.151,1.493),(-.064,.162,1.54),(-.041,.158,1.561)],[.0054,.0049,.0043,.0043,.0043,.0043,.006],flex,8)
+tube('Line coupling',(-.169,.006,1.582),(-.163,-.003,1.61),.0092,metal,9)
+tube('Signal pickup',(-.051,.16,1.554),(-.037,.157,1.564),.0107,black,9)
+tube('Amber seal',(-.049,.16,1.555),(-.046,.159,1.557),.0113,yellow,9)
 loft('Breather',[(1.509,0,.082,.052,.039),(1.529,0,.088,.077,.062),(1.574,0,.09,.091,.074),(1.612,0,.096,.078,.067),(1.636,0,.102,.047,.059),(1.667,0,.118,.024,.039)],visor,14)
 for s in (-1,1):
     v=V((s*.715,.685,-.116)).normalized();p=V((s*.056,.105,1.559))
@@ -263,6 +282,8 @@ for s in (-1,1):
     tube('Stripe',p+v*.065,p+v*.075,.054,yellow,17)
     tube('Rim',p+v*.079,p+v*.091,.055,flex,17)
     tube('Inlet',p+v*.091,p+v*.093,.041,black,18)
+    tube('Joint gasket',p+v*.027,p+v*.033,.05,rubber,17)
+    tube('Rolled lip',p+v*.078,p+v*.084,.055,plate,18)
     h=V((v.y,-v.x,0));k=V((0,0,1))
     for j in range(-2,3):
         w=sqrt(.04**2-(j*.013)**2)
@@ -285,36 +306,79 @@ tube('Light',(0,.215,1.75),(0,.217,1.75),.021,glow,16)
 for s,suf in ((-1,'.L'),(1,'.R')):
     x=s*.103
     tag('Thigh'+suf,x,0,.947)
-    loft('Ripstop trousers',[(.496,x,.008,.076,.084),(.547,x,0,.092,.082),(.57,x,0,.091,.095),(.608,x,-.005,.089,.103),(.666,x,.006,.095,.112),(.696,x,.002,.101,.108),(.726,x,0,.097,.116),(.794,x,-.015,.107,.121),(.852,x,0,.113,.125),(.91,x,0,.105,.124),(.955,x,0,.078,.089)],cloth,15,.009)
-    for h in (.603,.792):
-        loop('Gaiter',h,x,0,.104 if h>.7 else .099,.124 if h>.7 else .109,.033,flex)
-    box('Cargo',(x+s*.089,.002,.701),(.086,.158,.193),dark,.019)
-    box('Cargo flap',(x+s*.135,.002,.751),(.018,.153,.065),pleat,.008)
-    for k in (-1,1):box('Fastener',(x+s*.146,k*.043,.721),(.011,.016,.059),flex,.004)
-    box('Thigh tab',(x,.112,.662),(.076,.013,.013),pleat)
+    folds('Twill / thigh',x,[
+        (.455,.067,.069,.003,.66),(.497,.083,.09,.004,.78),(.527,.091,.09,.007,.95),
+        (.549,.091,.097,.012,.98),(.565,.086,.085,.005,.62),(.584,.097,.102,.004,.93),
+        (.596,.089,.097,0,.75),(.614,.096,.106,0,1.02),(.638,.097,.103,-.003,.91),
+        (.666,.099,.106,-.003,.95),(.694,.099,.112,-.002,.876),(.719,.102,.111,-.006,.97),
+        (.759,.104,.119,-.01,.946),(.793,.106,.122,-.004,.88),(.812,.102,.116,-.001,.79),
+        (.831,.11,.121,.002,1),(.85,.103,.119,.009,.83),(.882,.11,.127,.005,.908),
+        (.919,.106,.115,0,.86),(.961,.09,.094,0,.66),(.99,.062,.067,0,.63)],cloth,s*.63)
+    loop('Thigh sling',.76,x,-.01,.113,.129,.032,flex)
+    loop('Pad retainer',.61,x,0,.099,.111,.026,dark)
+    case('Cargo gusset',(x+s*.09,-.014,.706),(.081,.169,.202),dark,.52,.0024)
+    case('Cargo pouch',(x+s*.106,-.017,.689),(.065,.155,.158),placket,.44,.0031)
+    case('Cargo flap',(x+s*.124,-.017,.751),(.044,.163,.067),pleat,.48,.0013)
+    for k in (-1,1):
+        strap('Side pleat',(x+s*.138,k*.052-.012,.64),(x+s*.14,k*.056-.013,.72),.012,.009,green,(1,0,0))
+        box('Press lock',(x+s*.148,k*.042-.014,.728),(.008,.021,.026),rubber,.003)
+    strap('Thigh reinforcement',(x-s*.048,.083,.653),(x+s*.062,.084,.7),.013,.008,pleat,(0,1,0))
     tag('Shin'+suf,x,.005,.517)
-    loft('Trouser cuff',[(.14,x,0,.073,.071),(.18,x,0,.068,.074),(.21,x,0,.087,.087),(.247,x,0,.076,.076),(.267,x,-.006,.082,.087),(.318,x,-.012,.085,.091),(.362,x,-.014,.088,.097),(.409,x,-.007,.086,.088),(.449,x,0,.079,.088),(.481,x,-.002,.082,.078),(.526,x,0,.085,.088),(.559,x,0,.065,.069)],cloth,14,.011)
-    loop('Pad webbing',.435,x,0,.09,.092,.036,flex)
-    oval('Knee sleeve',(x,.07,.511),(.092,.054,.107),flex)
-    box('Knee shell',(x,.101,.51),(.146,.056,.148),plate,.022)
-    for j in range(3):box('Skid',(x,.132,.482+j*.031),(.108,.015,.017),rubber,.005)
-    loop('Gaiter cuff',.194,x,0,.083,.085,.03,dark)
+    folds('Twill / shin',x,[
+        (.134,.064,.074,0,.64),(.188,.075,.081,0,.8),(.205,.083,.084,0,.94),
+        (.223,.086,.088,0,.88),(.238,.077,.081,-.001,.64),(.251,.085,.09,-.006,1),
+        (.274,.078,.083,-.004,.73),(.301,.083,.091,-.012,.96),(.344,.085,.095,-.014,1),
+        (.379,.082,.092,-.01,.94),(.407,.084,.091,-.007,.85),(.428,.08,.082,-.003,.61),
+        (.452,.086,.086,0,.96),(.467,.078,.084,-.005,.65),(.489,.086,.088,.004,.88),
+        (.515,.087,.087,.007,.9),(.549,.078,.077,.005,.83),(.573,.056,.052,0,.65)],cloth,s*.84)
+    loop('Pad webbing',.433,x,-.001,.092,.094,.034,flex)
+    oval('Knee sleeve',(x,.049,.511),(.091,.061,.117),placket,14,8)
+    panel('Knee binding',(x,.105,.515),.09,.11,.025,.045,flex)
+    panel('Contoured knee cap',(x,.115,.518),.078,.084,.024,.033,plate)
+    for z,radius in [(.477,.044),(.509,.054),(.541,.047)]:
+        curve('Knee wear strip',[(x+radius*u,.141-.033*(radius*u/.078)**2-.016*((z-.518)/.084)**2,z+.008*u*u) for u in (-1,-.55,0,.55,1)],[.002,.005,.006,.005,.002],rubber,5)
+    for j in (-1,1):
+        for k in (-1,1):
+            tube('Cap rivet',(x+j*.056,.11,.515+k*.048),(x+j*.056,.121,.515+k*.048),.006,trim,7)
+    loop('Gaiter cuff',.194,x,0,.081,.088,.033,dark)
     tag('Boot'+suf,x,0,.105)
-    loft('Patrol boot',[(.014,x,.059,.078,.154),(.04,x,.064,.079,.157),(.062,x,.06,.076,.154),(.091,x,.057,.074,.148),(.102,x,.041,.069,.137),(.138,x,.012,.066,.104),(.202,x,-.007,.071,.082),(.231,x,-.007,.069,.069)],rubber,16)
-    loop('Welt',.046,x,.064,.083,.162,.024,flex)
-    loop('Cushion',.197,x,-.014,.076,.085,.037,flex)
-    for i in range(7):box('Tread',(x,-.067+i*.042,.015),(.112 if i in (0,6) else .142,.036,.026),black,.005)
-    for i in range(5):box('Cord',(x,.137-i*.015,.117+i*.015),(.088,.011,.012),dark,.003,(0,0,s*.213*(1 if i%2 else -1)))
+    loft('Patrol boot',[(.021,x,.059,.077,.157),(.046,x,.062,.079,.16),(.062,x,.06,.079,.156),(.086,x,.06,.077,.15),(.102,x,.049,.074,.148),(.123,x,.033,.07,.128),(.155,x,.002,.067,.089),(.187,x,-.007,.07,.08),(.222,x,-.011,.068,.071)],leather,18)
+    loop('Welt',.045,x,.062,.081,.163,.025,flex)
+    loop('Heel stay',.077,x,-.046,.067,.064,.061,rubber,.964)
+    loop('Cushion',.185,x,-.015,.075,.085,.033,flex)
+    loft('Toe rand',[(.049,x,.135,.068,.088),(.067,x,.136,.07,.088),(.091,x,.138,.063,.077),(.105,x,.134,.054,.062)],rubber,15)
+    for i in range(7):
+        w=(.052,.066,.073,.063,.069,.069,.048)[i]
+        box('Lug',(x,-.075+i*.045,.019),(w*2,.038,.03),black,.004,(0,0,.094*(i%2*2-1)))
+    for k in (-1,1):
+        curve('Quarter seam',[(x+k*.062,-.043,.087),(x+k*.069,.026,.096),(x+k*.051,.085,.153)],.0036,dark,6)
+    for i in range(5):
+        y=.156-i*.017;z=.116+i*.014
+        a=.043 if i<3 else .041
+        v=(1 if i%2==0 else -1)*a
+        curve('Braid',[(x-v,y-.006,z-.009),(x,y+.006,z+.001),(x+v,y-.018,z+.011)],.004,flex,6)
+        tube('Eyelet',(x+v,y-.026,z+.009),(x+v,y-.016,z+.012),.006,metal,7)
     # Arms are built vertically for analytical two-link posing
     x=s*.225
     tag('Upper'+suf,x,0,1.425)
-    loft('Field blouse',[(1.074,x,0,.061,.061),(1.1,x,0,.077,.074),(1.123,x,.002,.08,.083),(1.172,x,0,.077,.081),(1.2,x,0,.086,.083),(1.225,x,0,.076,.085),(1.266,x,0,.087,.091),(1.309,x,0,.089,.092),(1.372,x,0,.092,.092),(1.405,x,0,.1,.112),(1.444,x,0,.097,.097),(1.472,x,0,.078,.074),(1.489,x,0,.038,.042)],cloth,15,.008)
-    loop('Arm band',1.356,x,0,.097,.099,.049,green)
-    box('Shoulder reinforcement',(x+s*.081,0,1.327),(.049,.147,.169),dark,.02)
-    box('Badge',(x+s*.108,0,1.321),(.01,.114,.11),plate,.007)
+    folds('Blouse / upper gathers',x,[
+        (1.041,.039,.048,.003,.61),(1.071,.064,.064,.004,.77),(1.084,.076,.082,0,.96),
+        (1.111,.078,.081,.002,.98),(1.128,.081,.084,.007,.92),(1.15,.072,.076,0,.697),
+        (1.168,.081,.084,0,.98),(1.185,.077,.081,0,.721),(1.202,.085,.09,.004,1),
+        (1.224,.078,.08,.005,.75),(1.249,.085,.091,-.003,.95),(1.287,.085,.087,0,.791),
+        (1.304,.089,.094,0,.959),(1.362,.09,.097,0,.96),(1.392,.091,.099,-.005,.971),
+        (1.421,.099,.106,-.004,.975),(1.445,.096,.104,0,.989),(1.471,.078,.086,.001,.93),
+        (1.493,.052,.061,0,.83),(1.505,.019,.024,0,.68)],cloth,1.52*s)
+    loop('Sleeve tape',1.34,x,-.002,.095,.101,.039,green)
+    panel('Velcro / sleeve',(x+s*.086,0,1.32),.078,.083,.016,.026,dark,s)
+    panel('Unit patch',(x+s*.1,.002,1.325),.055,.063,.008,.016,plate,s)
     for i in (-1,1):
-        strap('Chevron',(x+s*.115,i*.041,1.326),(x+s*.115,0,1.351),.012,.004,white,(1,0,0))
-        strap('Chevron',(x+s*.115,i*.041,1.294),(x+s*.115,0,1.319),.012,.004,yellow,(1,0,0))
+        for z,m in ((1.335,white),(1.303,yellow)):
+            a=(x+s*.101,i*.039,z-.011)
+            b=(x+s*.111,0,z+.011)
+            strap('Unit chevron',a,b,.011,.005,m,(1,0,0))
+    for j in (-1,1):
+        curve('Shoulder seam',[(x+s*.044,j*.075,1.438),(x+s*.076,j*.064,1.417),(x+s*.084,j*.057,1.384)],.0024,pleat,6)
     tag('Fore'+suf,x,0,1.103)
     # Gathered sleeves with tension seams that travel into each elbow crease.
     levels=[(.805,.044),(.823,.047),(.841,.046),(.858,.052),(.878,.051),(.892,.061),(.907,.06),
@@ -375,14 +439,14 @@ world=[]
 for ob in scene.objects:
     if ob.type!='MESH' or ob.hide_render:continue
     importance=ob.get('part')=='Light' or ob.name.startswith(('Lens','Outlet face','Lamp bevel','Readout'))
+    if ob.name.startswith(('Knee wear strip','Lug','Braid','Quarter seam','Trade','Side pleat','Knee binding','Latch stitch','Cap rivet','Rear lash','Shoulder seam','Goggle')):continue
     if not importance and max(ob.dimensions)<.046:continue
     if not importance and min(ob.dimensions)<.0029:continue
     for modifier in ob.modifiers:
         if modifier.type=='BEVEL':modifier.show_viewport=False
     if len(ob.data.polygons)>19:
         mod=ob.modifiers.new('Distance','DECIMATE')
-        mod.ratio=.49 if importance else .285
+        mod.ratio=.47 if importance else .241
     world.append(ob)
 bpy.context.view_layer.update()
 export(out/'WorldOperator.bytes',pivots,objects=world)
-

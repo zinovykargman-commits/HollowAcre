@@ -8,7 +8,7 @@ public partial class Operation {
     void FrustumCost(string label){
         var planes=GeometryUtility.CalculateFrustumPlanes(eye);
         int visible=0,parts=0;long faces=0;
-        foreach(var r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None)){
+        foreach(var r in UnityEngine.Object.FindObjectsByType<Renderer>()){
             if(!r.enabled||r.forceRenderingOff||!GeometryUtility.TestPlanesAABB(planes,r.bounds))continue;
             Mesh m=null;
             if(r is SkinnedMeshRenderer sk)m=sk.sharedMesh;
@@ -28,16 +28,17 @@ public partial class Operation {
         Sim(70);Press("hide");gun.Equip(2);Sim(5);DrawFromHip();
         var extras=new Teammate[3];
         for(int i=0;i<3;i++)extras[i]=new Teammate(hostRoot,i+1);
-        string[] names={"armory","approach","team","pump","hatchery","barn"};
+        string[] names={"armory","approach","team","pump","hatchery","barn","station","gallery","hoist"};
         const int warmup=69,n=240;
         var cost=new double[n];var interval=new double[n];var heap=new long[n];
         for(int zone=0;zone<names.Length;zone++){
             if(zone>0){
+                world.deep=zone>=6;
                 Session(Phase.Field,72+zone);ApplyState();Sim(8);DrawFromHip();
             }
             string label=names[zone];
             foreach(var actor in extras)actor.Hide();
-            var pivot=zone==0?Plan.Base:zone<3?Plan.Arrival:Plan.Stations[zone-3];
+            var pivot=zone==0?Plan.Base:zone<3?Plan.Arrival:zone==6?new Vector3(0,0,-12.45f):zone==7?LowWater.Pumps[1]:zone==8?new Vector3(0,0,5):Plan.Stations[zone-3];
             Vector3 walk=zone<3?Z:zone==3?-X:zone==4?X:Z;
             long last=0,allocations=0,events=0;
             for(int j=-warmup;j<n;j++){
@@ -49,7 +50,7 @@ public partial class Operation {
                 long now=Timer.GetTimestamp();
                 long mem=GC.GetAllocatedBytesForCurrentThread();
                 Sim();
-                if(zone==2)for(int i=0;i<3;i++){
+                if(zone==2||zone==8)for(int i=0;i<3;i++){
                     Vector3 pos=basePos+Z*(2.1f+.5f*i)+X*(i-1)*1.52f;
                     WalkIntoYard(extras[i],pos,6f*(i-1),pilot.p.head,i+1,t);
                 }

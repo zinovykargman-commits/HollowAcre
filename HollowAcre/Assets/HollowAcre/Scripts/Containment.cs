@@ -7,7 +7,7 @@ namespace HollowAcre {
 public sealed class Containment {
     static readonly Vector3 X=Vector3.right,Y=Vector3.up,Z=Vector3.forward;
     readonly Transform[] loose=new Transform[3],looseShade=new Transform[3],glow=new Transform[3],lever=new Transform[3],clusters=new Transform[3];
-    readonly Renderer[][] shells=new Renderer[3][];
+    readonly Material[] shells=new Material[3];
     readonly Renderer[] switchTop=new Renderer[3];
     readonly TextMesh[] labels=new TextMesh[3];
     readonly Transform gate;
@@ -15,8 +15,12 @@ public sealed class Containment {
     readonly Transform traveler,beam;
     readonly EggHandoff handoff=new EggHandoff();
     readonly Transform[] tags=new Transform[4];
-    readonly Transform[] vapor=new Transform[18];
-    readonly Renderer[] vaporSurface=new Renderer[18];
+    readonly Transform[] vapor=new Transform[3];
+    readonly Material[] plume=new Material[3];
+    readonly float[] gust=new float[3];
+    readonly Quaternion[,] rest=new Quaternion[3,7];
+    readonly Transform[,] brood=new Transform[3,7];
+    static readonly int Rime=Shader.PropertyToID("_Rime"),Flow=Shader.PropertyToID("_Progress");
     readonly Transform[] warnings=new Transform[2];
     readonly Transform farm;
     readonly Transform gateShadow;
@@ -58,14 +62,15 @@ public sealed class Containment {
         for(int i=0;i<3;i++){
             Vector3 c=Plan.Nests[i];
             var p=clusters[i]=Node("Unhatched",farm,c);
-            shells[i]=new Renderer[7];
+            shells[i]=new Material(Art.flesh){name="Nest / frost line "+i};
             for(int j=0;j<7;j++){
                 var q=Quaternion.Euler(0,j*60,0);
                 float h=.371f+.038f*Cos(3.69f*j+4*i);
                 var pos=q*Z*(j==6?0:.461f)+Y*(j==6?.666f:.533f);
                 var egg=Node("Shell",p,pos);egg.localScale=new Vector3(.224f,h,.233f);
                 egg.localRotation=q*Quaternion.Euler(11+15*Sin(j+i),0,8.83f*Sin(j));
-                shells[i][j]=Draw(egg,surface,Art.flesh);
+                brood[i,j]=egg;rest[i,j]=egg.localRotation;
+                Draw(egg,surface,shells[i]);
             }
             var t=Plan.Stations[i]+Y*.308f;
             lever[i]=Solid(farm,"Cryo",t,new Vector3(.137f,.017f,.137f),"ffffff",1.12f,PrimitiveType.Cylinder);
@@ -97,12 +102,36 @@ public sealed class Containment {
         for(int i=0;i<2;i++)warnings[i]=Glow(farm,origin+X*((i*2-1)*3.48f)+Y*3.33f-Z*.29f,Vector2.one*1.382f,Red,.73f);
         traveler=Node("Egg passage",farm);Draw(traveler,surface,Art.flesh);
         beam=Glow(farm,Plan.Truck+Y*1.66f,Vector2.one*1.671f,Mint,.372f);
-        var fog=Art.Material("Decal");fog.SetFloat("_Radial",1);fog.color=new Color(.548f,.861f,.943f,.182f);
+        var lanes=MistLanes();
         for(int i=0;i<vapor.Length;i++){
-            vapor[i]=Solid(farm,"Coolant",Vector3.zero,Vector3.one,"ffffff",.6f,PrimitiveType.Quad,fog);
-            vaporSurface[i]=vapor[i].GetComponent<Renderer>();vapor[i].gameObject.SetActive(false);
+            var mat=plume[i]=Art.Material("Vapour");
+            mat.SetTexture("_Tissue",Shader.GetGlobalTexture("_Tissue"));
+            var outlet=vapor[i]=Node("Cryogenic spill",farm,Plan.Nests[i]);
+            Draw(outlet,lanes,mat);
+            outlet.gameObject.SetActive(false);
         }
         for(int i=0;i<tags.Length;i++)tags[i]=Node("Mark",farm);
+    }
+    static Mesh MistLanes(){
+        // One bounds-tested renderer per nest. The second set of coordinates
+        // carries a direction, time offset and speed for each curl of vapour.
+        int n=Quest2?10:15;
+        var v=new Vector3[n*4];var uv=new Vector2[n*4];
+        var index=new int[6*n];var timing=new System.Collections.Generic.List<Vector4>(4*n);
+        for(int j=0;j<n;j++){
+            float az=j*2.3999632f;
+            var phase=new Vector4(Cos(az),Sin(az),Repeat(j*.61803f,1),.655f+.291f*Repeat(j*.31f,1));
+            int k=j*4;
+            for(int q=0;q<4;q++){
+                float x=q%2,y=q/2;
+                v[k+q]=new Vector3(2*x-1,2*y-1,j%3==0?1:0);
+                uv[k+q]=new Vector2(x,y);timing.Add(phase);
+            }
+            index[6*j]=k;index[6*j+1]=k+2;index[6*j+2]=k+1;
+            index[6*j+3]=k+2;index[6*j+4]=k+3;index[6*j+5]=k+1;
+        }
+        var m=new Mesh{name="Contact vapour / lanes",vertices=v,uv=uv,triangles=index};
+        m.SetUVs(1,timing);m.bounds=new Bounds(Y*.62f,new Vector3(5.7f,1.8f,5.7f));return m;
     }
     static Mesh Ovoid(){
         int n=17,k=13;int count=(n+1)*(k+1);
@@ -124,7 +153,7 @@ public sealed class Containment {
         }
         var mesh=new Mesh{name="3199 / ovum"};mesh.vertices=v;mesh.normals=norm;mesh.uv=uv;mesh.colors32=colors;mesh.triangles=indices;mesh.RecalculateBounds();return mesh;
     }
-    public void Reset(){button=-1;Array.Clear(travel,0,4);close=0;previous=-1;gate.gameObject.SetActive(false);}
+    public void Reset(){button=-1;Array.Clear(travel,0,4);Array.Clear(gust,0,3);close=0;previous=-1;gate.gameObject.SetActive(false);}
     public void Tick(Mission w,Vector3 eye,float dt,Specimen adult){
         for(int i=0;i<4;i++)travel[i]=MoveTowards(travel[i],button==i?1:0,dt*17.6f);
         gateCap.localPosition=Pad(3)+Z*(.012f+.0115f*travel[3]);
@@ -133,7 +162,7 @@ public sealed class Containment {
         for(int i=0;i<3;i++){
             bool cold=w.Cold(i);float amount=w.chill[i];
             if(w.ice!=previous){
-                foreach(var r in shells[i])Paint(r,cold?new Color(.423f,.881f,1.35f):Color.white);
+                shells[i].SetFloat(Rime,cold?1:amount);
                 Paint(glow[i].GetComponent<Renderer>(),cold?coldColor:hotColor,true);
                 labels[i].color=cold?coldColor:hotColor;
                 Change(labels[i],cold?"FROZEN":"CRYO  0"+(i+1));
@@ -143,22 +172,28 @@ public sealed class Containment {
                 Indicate(i,amount);
                 Paint(switchTop[i],Color.Lerp(hotColor,coldColor,amount));
                 lever[i].localPosition=Plan.Stations[i]+Y*(.308f-.021f*Max(travel[i],cold?1:0));
-                float life=cold?0:Pow(Max(0,Sin(w.time*(2.04f+i*.184f)+i*4.3f)),8);
-                clusters[i].localScale=Vector3.one+Y*life*.031f;
-                clusters[i].localRotation=Quaternion.Euler(0,0,life*1.77f);
+                float life=cold?0:Pow(Max(0,Sin(w.time*(2.04f+i*.184f)+i*4.3f)),8)*(1-amount);
+                // A single occupied shell taps against its neighbour. The
+                // others stay planted instead of breathing as a rigid clump.
+                int active=(i*2+FloorToInt(w.time*.377f))%7;
+                for(int k=0;k<7;k++){
+                    float wobble=life*(active==k?1:k==(active+1)%7?.281f:0);
+                    brood[i,k].localRotation=wobble>.002f?
+                        rest[i,k]*Quaternion.Euler(.724f*wobble,0,wobble*(1.71f+1.583f*Sin(w.time*23.41f))):rest[i,k];
+                }
+                shells[i].SetFloat(Rime,cold?1:amount);
                 Face(glow[i],eye);
             }
             bool label=delta.sqrMagnitude<106;
             if(labels[i].gameObject.activeSelf!=label)labels[i].gameObject.SetActive(label);
-            for(int j=0;j<6;j++){
-                var u=vapor[6*i+j];
-                bool vaporOn=amount>.025f&&delta.sqrMagnitude<113;
-                if(vaporOn!=u.gameObject.activeSelf)u.gameObject.SetActive(vaporOn);
-                if(!vaporOn)continue;
-                float step=Repeat(w.time*(cold?.555f:.994f)+j*.162f+i*.218f,1);
-                Vector3 dir=Quaternion.Euler(0,j*137+i*29,0)*Z;
-                u.position=Plan.Nests[i]+dir*(.381f+step*.835f)+Y*(.347f+.25f*step+Sin(step*PI)*.26f);
-                u.localScale=Vector3.one*Sin(PI*step)*1.177f;Face(u,eye);
+            var u=vapor[i];
+            bool spilling=amount>.016f&&delta.sqrMagnitude<104;
+            if(u.gameObject.activeSelf!=spilling)u.gameObject.SetActive(spilling);
+            if(spilling){
+                gust[i]+=dt*(cold?.643f:1.036f);
+                var data=new Vector4(gust[i]+i*.402f,InverseLerp(.014f,.24f,amount),
+                    SmoothStep(0,1,InverseLerp(.839f,1,amount)),Repeat(w.time,625));
+                plume[i].SetVector(Flow,data);
             }
             handoff.Move(i,w,adult,loose[i],looseShade[i],dt);
         }

@@ -70,6 +70,14 @@ public partial class Operation {
                 for(int i=0;i<6;i++)shift.y=Max(shift.y,y+(i==0?.036f:.0075f)-touches[i].y);
             }
         }
+        if(world.deep&&world.phase==Phase.Field){
+            for(int j=0;j<2;j++){
+                var worker=this.shift[j];
+                if(worker!=null&&(world.aided&(1<<j))==0&&(worker.Wound-pos).sqrMagnitude<.088f){
+                    shift+=worker.Support(pos+shift,glove);
+                }
+            }
+        }
         shift=Vector3.ClampMagnitude(shift,.148f);
         if(shift.sqrMagnitude>.000169f){
             if(!leaning[side])palm.Pulse(.104f,.026f);

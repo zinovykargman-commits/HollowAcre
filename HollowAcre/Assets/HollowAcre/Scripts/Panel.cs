@@ -19,6 +19,7 @@ public class Panel {
     public bool Visible=>page!=Page.Hidden;
     public string invite="",pin="",callsign="";
     public bool code,writingName;
+    public readonly ServiceRecord record=new ServiceRecord();
     public Transform holder,face,ray,cursor;
     readonly Terminal terminal;
     readonly Pilot pilot;
@@ -75,9 +76,10 @@ public class Panel {
         buttons.Add(b);return b;
     }
     void Rule(float y)=>Rect(0,y,1.51f,.0023f,"565747",-.006f);
+    string operationNo="SCP-3199";
     void Header(string marker,string title) {
         T(-.76f,.418f,"HOLLOW ACRE   /   "+marker,.022f,Teal,false);
-        T(.758f,.418f,"SCP-3199    |    "+(net.Connected?"UNIT 0"+(net.LocalId+1):"LOCAL"),.021f,Fade,false,TextAnchor.MiddleRight);
+        T(.758f,.418f,operationNo+"    |    "+(net.Connected?"UNIT 0"+(net.LocalId+1):"LOCAL"),.021f,Fade,false,TextAnchor.MiddleRight);
         Rule(.376f);
         T(-.758f,.299f,title,.073f,Paper);
     }
@@ -103,7 +105,7 @@ public class Panel {
             int h=(int)page+19*(int)w.phase;
             void Mix(int value)=>h=h*31+value;
             Mix(net.Connected?1:0);Mix(net.Connecting?1:0);Mix(net.LocalId);Mix(net.HostId);
-            Mix(kit.weapon);Mix(kit.onGround?1:0);Mix(w.blackout?1:0);Mix(w.ice);
+            Mix(kit.weapon);Mix(kit.onGround?1:0);Mix(w.blackout?1:0);Mix(w.ice);Mix(w.deep?1:0);Mix(w.aided);Mix(w.boarded);
             if(net.Connected&&page!=Page.Join){
                 for(int i=0;i<4;i++){
                     var p=net.Peers[i];
@@ -114,7 +116,7 @@ public class Panel {
         }
     }
     public void Refresh(Mission w){
-        signature=Key(w);nextText=0;
+        signature=Key(w);nextText=0;operationNo=w.Case;
         if(face){face.gameObject.SetActive(false);UnityEngine.Object.Destroy(face.gameObject);}
         buttons.Clear();lit=null;
         status=help=null;
@@ -127,8 +129,8 @@ public class Panel {
             Rule(.352f);
             Crest(-.589f,.135f,.311f);
             T(-.342f,.209f,"HOLLOW ACRE",.114f);
-            T(-.33f,.092f,"SCP-3199    /    HUMANS, REFUTED",.026f,Orange,false);
-            T(-.735f,-.074f,"Freeze all three nests. Trap the adult in the cattle pen.",.0237f,Pale,false);
+            T(-.33f,.092f,"SCP-3199     /     SCP-098",.026f,Orange,false);
+            T(-.735f,-.074f,"Two operations. Choose a site before the briefing.",.0237f,Pale,false);
             Add("solo","PLAY SOLO",-.496f,-.194f,.493f,.123f,true,.046f);
             Add("join","JOIN A SQUAD",.037f,-.194f,.528f,.123f,false,.043f);
             Add("fit",pilot.calibrated?"BODY FIT":"FIT FIRST",.539f,-.194f,.42f,.123f,!pilot.calibrated,.042f);
@@ -138,13 +140,21 @@ public class Panel {
             Add("hide","EXPLORE",.572f,-.345f,.355f,.096f);
             Footer();break;
         case Page.Squad:
-            Header(net.Connected?"SQUAD":"SOLO","DEPLOYMENT");
-            string sub=net.Connected?net.IsHost?"You lead this squad. Ready up, then begin.":"Ready up when your gear is set.":"The officer will brief you before departure.";
-            if(!net.Connected||net.IsHost)
-                Add("conditions",w.blackout?"BLACKOUT    /    HARD":"STANDARD    /    CHANGE",.462f,.296f,.567f,.086f,false,.031f);
-            else
-                T(.741f,.296f,w.blackout?"BLACKOUT   /   HARD":"STANDARD",.032f,w.blackout?Orange:Teal,true,TextAnchor.MiddleRight);
-            T(-.746f,.196f,w.blackout?"Limited light. One cryo unit at a time. More hatchlings.":sub,.0235f,w.blackout?Orange:Pale,false);
+            bool chooser=!net.Connected||net.IsHost;
+            Header(net.Connected?net.IsHost?"SQUAD LEAD":"SQUAD":"SOLO","");
+            if(chooser){
+                Add("farm","3199   /   HOLLOW ACRE",-.496f,.296f,.516f,.096f,!w.deep,.032f);
+                Add("water","098   /   LOW WATER",.014f,.296f,.465f,.096f,w.deep,.032f);
+                Add("conditions",w.blackout?"BLACKOUT   /   HARD":"STANDARD   /   CHANGE",.513f,.296f,.481f,.096f,false,.0292f);
+            }else{
+                T(-.738f,.296f,w.Title,.057f,Paper);
+                T(.736f,.296f,w.blackout?"BLACKOUT   /   HARD":"STANDARD",.032f,w.blackout?Orange:Teal,true,TextAnchor.MiddleRight);
+            }
+            string sub=w.deep?w.blackout?"Low power. Slow pumps. More aggressive packs.":"Start both pumps and escort two workers back to the lift.":
+                w.blackout?"Limited light. One cryo unit at a time. More hatchlings.":"Freeze all three nests and trap the adult in the cattle pen.";
+            T(-.746f,.191f,sub,.0227f,w.blackout?Orange:Pale,false);
+            int best=record.Best(w,net.Connected?net.PlayerCount:1);
+            if(best>0)T(.744f,.191f,"BEST   "+Mission.Format(best),.0227f,Teal,false,TextAnchor.MiddleRight);
             for(int i=0;i<4;i++){
                 float y0=.089f-.096f*i;
                 Rect(-.317f,y0,.863f,.083f,i%2==0?"17282b":"132125",-.004f);
@@ -214,13 +224,22 @@ public class Panel {
             Add("update","CHECK / DOWNLOAD",-.424f,-.004f,.632f,.098f,true,.035f);
             T(-.743f,-.113f,"Quest may ask you to approve the download and installation.",.021f,Fade,false);
             Rule(-.18f);
-            T(-.743f,-.243f,"Adapted from SCP-3199 by bittermixin   /   SCP Wiki   /   CC BY-SA 3.0",.0194f,Pale,false);
-            T(-.743f,-.294f,"scp-wiki.wikidot.com/scp-3199   +   creativecommons.org/licenses/by-sa/3.0",.0179f,Teal,false);
+            T(-.743f,-.22f,"SCP-3199 by bittermixin    /    scp-wiki.wikidot.com/scp-3199",.019f,Pale,false);
+            T(-.743f,-.269f,"SCP-098 by DrEverettMann    /    scp-wiki.wikidot.com/scp-098",.019f,Pale,false);
+            T(-.743f,-.316f,"Adapted under CC BY-SA 3.0    /    creativecommons.org/licenses/by-sa/3.0",.0176f,Teal,false);
             T(-.743f,-.387f,"Surfaces by Poly Haven   /   Barlow & IBM Plex Mono",.0182f,Fade,false);
             Back();Footer();break;
         case Page.Field:
             Header(w.blackout?"BLACKOUT":"IN THE FIELD",w.Objective);
-            for(int i=0;i<3;i++){
+            if(w.deep){
+                for(int i=0;i<4;i++){
+                    float row=.152f-.077f*i;
+                    bool ok=i<2?w.Cold(i):(w.boarded&(1<<(i-2)))!=0;
+                    bool moving=i>1&&(w.aided&(1<<(i-2)))!=0;
+                    T(-.738f,row,i==0?"WEST PUMP":i==1?"EAST PUMP":i==2?"VOSS":"HALE",.031f,Paper);
+                    T(-.267f,row,i<2?ok?"RUNNING":"OFF":ok?"IN LIFT":moving?"FOLLOWING":"MISSING",.0234f,ok?Teal:Orange,false);
+                }
+            }else for(int i=0;i<3;i++){
                 float yy=.149f-.098f*i;
                 T(-.737f,yy,"0"+(i+1)+"    "+Plan.Names[i],.035f,Paper);
                 T(-.193f,yy,w.Cold(i)?"FROZEN":"LIVE",.025f,w.Cold(i)?Teal:Orange,false);
@@ -243,10 +262,12 @@ public class Panel {
         case Page.End:
             Header(w.blackout?"AFTER ACTION   /   BLACKOUT":"AFTER ACTION",w.Objective);
             int id=net.Connected?net.LocalId:0;
-            T(-.744f,.166f,"TIME    "+Mission.Format(w.time)+"       NESTS    "+w.Frozen+" / 3       CREW    "+w.Count,.028f,Teal,false);
+            T(-.744f,.166f,"TIME    "+Mission.Format(w.time)+(w.deep?"       RESCUED    "+Mission.Bits(w.boarded)+" / 2":"       NESTS    "+w.Frozen+" / 3")+"       CREW    "+w.Count,.028f,Teal,false);
+            if(w.phase==Phase.Success&&record.seconds>0)
+                T(.744f,.296f,(record.improved?"NEW BEST   ":"BEST   ")+Mission.Format(record.seconds),.0255f,record.improved?Orange:Teal,false,TextAnchor.MiddleRight);
             Rule(.107f);
-            T(-.744f,.024f,"ROUNDS      "+w.fired[id]+"        BROOD      "+w.kills[id]+"        REVIVES      "+w.saved[id],.024f,Pale,false);
-            T(-.744f,-.094f,w.phase==Phase.Success?"All operators accounted for. Hold the quarantine line.":"Stay in pairs. Gunfire can stagger the adult.",.025f,Orange,false);
+            T(-.744f,.024f,"ROUNDS      "+w.fired[id]+(w.deep?"        CRABS      ":"        BROOD      ")+w.kills[id]+"        REVIVES      "+w.saved[id],.024f,Pale,false);
+            T(-.744f,-.094f,w.deep?(w.phase==Phase.Success?"Voss and Hale are in quarantine. All operators accounted for.":"Watch the vents. Let one operator cover the rear."):(w.phase==Phase.Success?"All operators accounted for. Hold the quarantine line.":"Stay in pairs. Gunfire can stagger the adult."),.025f,Orange,false);
             if(!net.Connected||net.IsHost)Add("return","REGROUP AT ARMORY",-.369f,-.304f,.758f,.142f,true,.047f);
             else T(-.744f,-.304f,"Waiting for the squad lead",.033f,Teal);
             if(net.Connected)Add("leave","LEAVE ROOM",.466f,-.304f,.552f,.142f);

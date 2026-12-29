@@ -4,11 +4,12 @@ using static HollowAcre.Art;
 using static HollowAcre.Kinetics;
 using static UnityEngine.Mathf;
 namespace HollowAcre {
-public enum BehaviourState { Inactive, Stalk, Listen, Chase, Windup, Strike, Recover, Retch, Stun, Lured, Contained, Emerging, Falling }
+public enum BehaviourState { Inactive, Stalk, Listen, Chase, Windup, Strike, Recover, Retch, Stun, Lured, Contained, Emerging, Falling, Watch, Withdraw, Investigate }
 // A shot uses the pose visible on the last frame. Never replicate these
 // samples or accept a hit location from a remote player.
 internal struct LimbPose {
     internal Vector3 hip,knee,ankle,foot,shoulder,elbow,wrist;
+    internal Vector3 palm,inner,longTip,outer;
     internal Quaternion hand;
 }
 internal struct HitPose {
@@ -35,6 +36,11 @@ public class Creature {
         sample.shoulder=rig.chest.TransformPoint(0,.11f,.04f);
     }
     public bool Alive=>state!=BehaviourState.Inactive&&state!=BehaviourState.Falling;
+    // Both visual and sound clients derive the same inhalation from the
+    // replicated event, including a late arrival in the middle of a search.
+    internal const float NoseCue=.215f;
+    internal bool SamplesAir=>gaze.y<.634f||(eventId&2)==0;
+    internal float FirstSniff=>gaze.y<.634f?.486f:NoseCue;
     public bool Hostile=>state==BehaviourState.Chase||state==BehaviourState.Windup||state==BehaviourState.Strike;
     public void Enter(BehaviourState target){
         state=target;age=0;eventId++;sample=default;
@@ -78,12 +84,15 @@ public sealed class Specimen {
     readonly Vector3[] restingCrop=new Vector3[3];
     readonly Walker[] steps={new Walker(),new Walker()};
     readonly Transform[] contacts=new Transform[2];
-    readonly Vector3 origin,gullet;
+    readonly Vector3 origin,gullet,restHead;
+    Vector3 neckAnchor;
+    bool fixedStare;
     readonly float scale,phase;
     public bool boot,step;
     public float PoseAge{get;private set;}
     BehaviourState sampledState;
     float sampledAge,previousHit,strikeSide=1;
+    int attackForm;
     // The near shoulder absorbs a low hit. A high one throws the nape back
     // first, and the slower torso follows it. Repeated shots add momentum.
     Vector3 response,responseVelocity;
@@ -123,11 +132,13 @@ public sealed class Specimen {
         return PoseAge;
     }
     public Vector3 planted;
+    public float trackYaw,trackSide;
+    public float trackScale=>scale;
     public Vector3 Mouth=>head.TransformPoint(0,.04f,.214f);
     // Upper jaw and throat articulate from the actual dry vocal envelope.
     // Mechanically driven attack and retch poses reserve their own jaw travel.
     public void Voice(float amount){
-        if(amount<.002f)return;
+        if(amount<.002f||fixedStare)return;
         float freedom=Clamp01(1-call);
         jaw.localRotation*=Quaternion.Euler(amount*freedom*17.7f,amount*.623f,0);
         throat.localScale=new Vector3(1+.037f*amount,1,1+.052f*amount);
@@ -142,7 +153,32 @@ public sealed class Specimen {
         }
     }
     float yaw,gait,v,tilt,listen,charge,retch,attack,hurt,call,blink,collapse,shiver;
-    float glance,elevation;
+    float glance,elevation,performanceTime,aimLow;
+    float probing,stoop,drawAir,ear,reachDown;
+    float testingSide=1;
+    // A stationary foot bears the weight while the ears and neck go first.
+    // The two short chest pulses follow the transients of the recorded breath.
+    void TestAir(Creature m,float age,float dt,bool reset){
+        bool checking=m.state==BehaviourState.Investigate;
+        if(reset)probing=stoop=drawAir=ear=reachDown=0;
+        if(!checking&&probing<.0005f&&stoop<.0005f&&Abs(ear)<.0005f&&reachDown<.0005f){
+            probing=stoop=drawAir=ear=reachDown=0;return;
+        }
+        if(checking)testingSide=(m.eventId&1)==0?1:-1;
+        float sneak=checking?Ease((age+.032f)/.471f):0;
+        float bend=checking&&m.gaze.y<.634f?Ease((age-.094f)/.58f):0;
+        float scentTime=age-m.FirstSniff;
+        float sniff=checking&&m.SamplesAir?
+            Pulse(scentTime,-.065f,.095f,.219f)+.87f*Pulse(scentTime,.176f,.327f,.514f):0;
+        float toEar=checking?sneak*(1-1.34f*Ease((age-.97f)/.334f)):0;
+        float rate=checking?18.9f:10.36f;
+        probing=reset?sneak:Chase(probing,sneak,rate,dt);
+        stoop=reset?bend:Chase(stoop,bend,rate,dt);
+        drawAir=reset?sniff:Chase(drawAir,sniff,30,dt);
+        ear=reset?toEar:Chase(ear,toEar,rate,dt);
+        float fingertip=checking?bend*Pulse(age,.41f,.98f,1.965f):0;
+        reachDown=reset?fingertip:Chase(reachDown,fingertip,rate,dt);
+    }
     Vector3 old,vel,weightShift,weightMomentum,delayedSpeed;
     float saccade,stance,heft;
     int next;
@@ -178,8 +214,9 @@ public sealed class Specimen {
             thigh[i]=model["Femur"+s];knee[i]=model["Knee"+s];ankle[i]=model["Ankle"+s];toe[i]=model["Toes"+s];
             upper[i]=model["Arm"+s];elbow[i]=model["Elbow"+s];wrist[i]=model["Wrist"+s];digit[i]=model["Digits"+s];
             contacts[i]=SoftShadow(root,.39f,.694f);
+            shoulderRest[i]=upper[i].localPosition;
         }
-        origin=hips.localPosition;gullet=gut.localPosition;
+        origin=hips.localPosition;gullet=gut.localPosition;restHead=head.localPosition;
         shade=SoftShadow(root,1.935f,1.617f);root.localScale=Vector3.one*scale;
         model.Show(false);
     }
@@ -199,6 +236,22 @@ public sealed class Specimen {
         float t=b.age,run=Clamp01(b.speed*.374f);
         var h=new Vector3(0,2.59f-.24f*run,.25f+.171f*run);
         switch(b.state){
+        case BehaviourState.Investigate:
+            // Only the unsampled frame after join / migration uses this.
+            // Match the stop, shoulder drop and side tilt of the live rig
+            // so a shot at a lowered head does not pass above the body.
+            bool floor=b.gaze.y<.634f;
+            float leanIn=Ease((t-.047f)/.422f);
+            float dip=Ease((t-.146f)/.471f);
+            float straighten=Ease((t-.987f)/.417f);
+            float sign=(b.eventId&1)==0?1:-1;
+            float lateral=sign*((floor?-.231f:-.183f)*leanIn+.279f*straighten);
+            h=floor?new Vector3(lateral,2.391f-.481f*dip,.439f+.388f*dip+.063f*straighten):
+                new Vector3(lateral,2.591f-.146f*leanIn-.237f*run,.208f+.259f*leanIn+.159f*run);
+            var shoulder=floor?new Vector3(lateral*.324f-.027f*sign,1.727f-.256f*dip,.011f+.213f*dip):
+                new Vector3(lateral*.173f,1.836f-.114f*leanIn-.113f*run,.168f*leanIn);
+            var foot=b.pos+Y*Yard.WalkHeight(b.pos.x,b.pos.z);
+            return new HitPose{skull=foot+facing*(h*size),shoulder=foot+facing*(shoulder*size)};
         case BehaviourState.Windup:
             h=new Vector3(.04f,2.46f,.43f-.355f*Ease(t/.44f));break;
         case BehaviourState.Strike:
@@ -339,7 +392,7 @@ public sealed class Specimen {
             }
             if(foot.Tick(aim,swingTime[i],toeLift[i],dt)){
                 foot.point.y=AnkleHeight(foot.point,foot.angle,s);
-                step=true;planted=foot.point;holdTime[i]=0;
+                step=true;planted=foot.point;trackYaw=foot.angle;trackSide=s;holdTime[i]=0;
             }else if(Sill(foot.point)||foot.alpha<.155f||foot.alpha>.916f){
                 float toe=Max(0,Sin(foot.alpha*PI*2))*(Sill(foot.point)?.085f:.067f)*scale;
                 foot.point.y=Max(foot.point.y,AnkleHeight(foot.point,foot.angle,s)+toe);
@@ -369,13 +422,25 @@ public sealed class Specimen {
 
     public void Tick(Creature m,float dt,float clock,bool finalAttack=false){
         if(m==null||m.state==BehaviourState.Inactive){Hide();return;}
-        model.Show(true);step=false;throat.localScale=Vector3.one;
+        model.Show(true);step=false;
         bool reset=!boot||GroundDistance(old,m.pos)>1.78f;
+        bool watch=m.state==BehaviourState.Watch;
+        // Let a final step settle before locking the entire pose. Only the
+        // actual ocular bones follow a visible target during this interval.
+        fixedStare=!reset&&watch&&sampledState==BehaviourState.Watch&&m.age>.472f&&
+            !steps[0].stepping&&!steps[1].stepping&&(m.pos-old).sqrMagnitude<.000001f;
+        if(fixedStare){
+            FollowAge(m,dt,false);
+            Fixate(m.gaze,Damp(13.44f,dt));return;
+        }
+        throat.localScale=Vector3.one;head.localPosition=restHead;
         if(reset){yaw=m.yaw;old=m.pos;root.position=m.pos;vel=weightShift=weightMomentum=delayedSpeed=Vector3.zero;}
         Vector3 travel=Flat(m.pos-old);old=m.pos;
         Vector3 previousRoot=root.position;
         float oldYaw=yaw;
-        root.position=Vector3.Lerp(root.position,m.pos,Damp(37,dt));
+        var ground=m.pos;
+        if(!finalAttack)ground.y+=Yard.WalkHeight(ground.x,ground.z);
+        root.position=reset?ground:Vector3.Lerp(root.position,ground,Damp(37,dt));
         yaw=Mathf.LerpAngle(yaw,m.yaw,Damp(24,dt));
         angular=reset?0:Mathf.Lerp(angular,Clamp(DeltaAngle(oldYaw,yaw)/Max(.003f,dt),-204,204),Damp(16.71f,dt));
         var face=Quaternion.Euler(0,yaw,0);
@@ -394,7 +459,11 @@ public sealed class Specimen {
         }
         v=Chase(v,Clamp01(Max(vel.magnitude,m.speed)*.374f),12,dt);
         gait+=(travel.magnitude*4.924f/Max(.52f,scale));
-        float t=clock*(scale<1?1.23f:1)+phase;
+        // Let the physiological cycle pause with the body. Otherwise the
+        // first frame after a stare skips ahead several seconds in the wrist,
+        // throat and breathing curves.
+        performanceTime=reset||finalAttack?clock:performanceTime+dt;
+        float t=performanceTime*(scale<1?1.23f:1)+phase;
         float breath=Sin(t*2.8f+Sin(t*.846f)*.28f)+.23f*Sin(t*5.6f+.423f);
         // Drive the lateral weight transfer from the supporting foot so a change
         // of direction or gait cannot send the belly over the airborne leg.
@@ -410,14 +479,25 @@ public sealed class Specimen {
         bool sick=m.state==BehaviourState.Retch;
         bool writhing=m.state==BehaviourState.Contained;
         bool stunned=m.state==BehaviourState.Stun;
-        if(brace&&sampledState!=m.state)strikeSide=Cos((m.yaw+phase)*.0873f)>0?1:-1;
+        // Consecutive attacks pass through wind-up, strike, recovery and
+        // pursuit. The event number selects the same hand on every client,
+        // including a late join in the middle of a swing.
+        if((brace||sw||wind)&&(reset||sampledState!=m.state)){
+            int cycle=Max(0,m.eventId-(sw?1:wind?2:0));
+            int turn=Max(0,cycle-1)/4;
+            strikeSide=((turn+cycle+(int)(phase*.23f))&1)==0?-1:1;
+            attackForm=turn%3;
+        }
         float age=FollowAge(m,dt,reset||finalAttack);
+        TestAir(m,age,dt,reset||finalAttack);
         Recoil(m,dt,reset);
         float recoil=response.y,sideKick=response.x,headKick=response.z;
         listen=Chase(listen,m.state==BehaviourState.Listen?1:0,6.85f,dt);
         charge=Chase(charge,brace?Ease(age/.56f):0,brace?14:8,dt);
-        float release=sw?Ease(age/.102f):wind?1-Ease(age/.527f):0;
-        attack=Chase(attack,release,sw?44:13.5f,dt);
+        float release=sw?Ease((age+.031f)/.204f):wind?1-Ease(age/.527f):0;
+        attack=Chase(attack,release,sw?48:13.5f,dt);
+        if(brace||reset&&sw)aimLow=scale<.8f?0:InverseLerp(1.736f,.876f,m.gaze.y-root.position.y);
+        if(!brace&&!sw&&!wind)aimLow=0;
         hurt=Chase(hurt,stunned?1-.46f*Ease(age/1.3f):0,stunned?14:4,dt);
         retch=Chase(retch,sick?Pulse(age,.24f,1.387f,2.316f):0,16,dt);
         collapse=Chase(collapse,m.state==BehaviourState.Falling?Ease(age/.49f):m.state==BehaviourState.Emerging?1-Ease(age/.965f):0,22,dt);
@@ -425,24 +505,36 @@ public sealed class Specimen {
         float expel=sick?Pulse(age,1.113f,1.385f,1.707f):0;
         float fold=sick?Pulse(age,.865f,1.39f,2.039f):0;
         float bite=sw?Pulse(age,.091f,.203f,.561f):wind?Pulse(age+.312f,.091f,.203f,.561f):0;
-        float hook=sw?Ease((age-.042f)/.202f):wind?1-Ease((age+.019f)/.493f):0;
+        float hook=sw?Ease((age-.071f)/.213f):wind?1-Ease((age+.019f)/.493f):0;
         float recoilArm=sw?Ease((age-.165f)/.144f):wind?1-Ease(age/.616f):0;
-        float wring=charge*.68f-attack*.42f-hook*.53f;
+        float high=attackForm==1?charge:0;
+        float low=attackForm==2?charge:0;
+        float wring=charge*.68f-attack*.42f-hook*.53f+high*.237f-low*.294f;
         float pull=writhing?Pow(Clamp01(Sin(t*2.17f-.31f)),5):0;
         shiver=Chase(shiver,m.flinch,24,dt);
         call=Chase(call,Mathf.Max(0,attack+.31f*charge+retch+.46f*hurt+pull),18,dt);
         float lapse=Pow(Clamp01(Sin(t*1.37f+.44f+.466f*Sin(t*.521f))),17)*Sin(t*21.84f+.734f);
         float nervous=.86f+lapse*.31f;
-        float lurch=attack*.192f-.103f*charge+pull*.071f+fold*.066f-.045f*recoil;
-        float sink=.061f*heave-.112f*v-.173f*charge-.152f*attack-.241f*hurt-.53f*collapse-.059f*retch-.014f*heaveIn-.091f*fold-.073f*shiver;
-        hips.localPosition=origin+new Vector3(.092f*roll+.013f*Sin(t*1.42f)-.039f*sideKick+.028f*strikeSide*hook,sink+.011f*breath,lurch-.061f*v);
+        float lurch=attack*.135f-.103f*charge+pull*.071f+fold*.066f-.045f*recoil;
+        float sink=-.065f*low+.038f*high-.102f*aimLow*attack+.061f*heave-.112f*v-.173f*charge-.152f*attack-.241f*hurt-.53f*collapse-.059f*retch-.014f*heaveIn-.091f*fold-.073f*shiver;
+        // Keep the change of weight in the hips. Twisting the skull alone
+        // makes a sniff read like the head is loose on the neck.
+        sink-=.091f*probing+.177f*stoop;
+        lurch+=.071f*probing-.096f*stoop;
+        if(!finalAttack)ArmRoom(root.position,forward,dt,reset);
+        hips.localPosition=origin+Quaternion.Inverse(face)*wallLean+new Vector3(.092f*roll+.013f*Sin(t*1.42f)-.039f*sideKick+.028f*strikeSide*hook,sink+.011f*breath,lurch-.061f*v);
         hips.localRotation=Quaternion.Euler(2.26f*v+12*collapse,-9.83f*roll,5.36f*roll-2.25f*charge+1.872f*sideKick);
-        spine.localRotation=Quaternion.Euler(3.68f+6.7f*v+9.53f*charge+13.5f*attack-4.134f*retch+15.774f*fold-7.4f*heaveIn+15*hurt-4.78f*recoil+8*pull+25*collapse+1.64f*breath,
-            7.9f*roll-9.71f*strikeSide*wring+Sin(t*1.22f)*1.975f+6.91f*sideKick,1.72f*Sin(t*1.4f)-4.33f*roll+4.113f*sideKick+3.1f*fold);
-        chest.localRotation=Quaternion.Euler(-4.06f+5*v-14.1f*charge+15.8f*attack+5.64f*retch+9.285f*fold-7.86f*shiver+4.88f*bite+4.1f*pull+23*collapse,
+        spine.localRotation=Quaternion.Euler(3.68f+6.7f*v+9.53f*charge+(8.34f+3.67f*aimLow)*attack-4.134f*retch+15.774f*fold-7.4f*heaveIn+15*hurt-4.78f*recoil+8*pull+25*collapse+1.64f*breath,
+            7.9f*roll-9.71f*strikeSide*wring+Sin(t*1.22f)*1.975f+6.91f*sideKick,1.72f*Sin(t*1.4f)+strikeSide*(6.7f*high-6.41f*low)-4.33f*roll+4.113f*sideKick+3.1f*fold);
+        chest.localRotation=Quaternion.Euler(-4.06f+5*v-14.1f*charge+10.46f*attack+5.64f*retch+9.285f*fold-7.86f*shiver+4.88f*bite+4.1f*pull+23*collapse,
             9.1f*roll-15.26f*strikeSide*wring+2.3f*Sin(t*.659f)+9.213f*sideKick,2.8f*roll+6.1f*hurt-8.4f*strikeSide*attack+4.73f*fold+3.46f*sideKick);
+        if(probing>0||stoop>0){
+            hips.localRotation*=Quaternion.Euler(3.16f*stoop,-4.71f*testingSide*probing,1.82f*ear*testingSide);
+            spine.localRotation*=Quaternion.Euler(9.44f*probing+12.11f*stoop-1.716f*drawAir,6.14f*testingSide*probing,3.17f*ear*testingSide);
+            chest.localRotation*=Quaternion.Euler(7.12f*probing+8.86f*stoop-2.22f*drawAir,6.13f*ear*testingSide,-1.33f*testingSide*stoop);
+        }
         gut.localPosition=gullet+weightShift+new Vector3(.021f*Sin(gait-.87f)*v+.007f*breath,.025f*heave+.016f*breath+.049f*retch,.032f*breath+.025f*Sin(gait*2-1.18f)*v-.118f*retch-.063f*heaveIn-.067f*shiver);
-        gut.localScale=new Vector3(1+.032f*breath,1+.046f*heave,1+.023f*breath);
+        gut.localScale=new Vector3(1+.032f*breath+.019f*drawAir,1+.046f*heave-.019f*stoop,1+.023f*breath-.041f*stoop);
         for(int j=0;j<3;j++)if(crop[j]){
             float rise=j*.291f;
             float gulp=sick?Pulse(age,.166f+rise,.613f+rise,.981f+rise):0;
@@ -455,8 +547,17 @@ public sealed class Specimen {
         if(m.state==BehaviourState.Stalk){
             float shift=Repeat(t*.382f+.18f*Sin(t*.687f),2f);
             float scan=Ease((shift-.22f)*6.1f)-Ease((shift-.94f)*5.3f);
-            target=-14.5f+scan*29.3f+6.2f*Sin(t*.824f);
-            pitch=7.6f+6.5f*Sin(t*.91f)+6.3f*scan;
+            float route=.741f*target;
+            // Look around the actual corner first, then inspect the verges.
+            float verge=-14.5f+scan*29.3f+6.2f*Sin(t*.824f);
+            target=Clamp(route+verge*(1-Clamp01(Abs(route)/31)),-51,51);
+            pitch=8.37f+3.1f*Sin(t*.91f)+6.3f*scan;
+        }
+        if(probing>0){
+            // The eyes take the new bearing. A small roll exposes the ear,
+            // then the nostrils drop to the object on the floor.
+            target=Clamp(target-7.42f*ear*testingSide,-58,58);
+            pitch=Clamp(pitch-6.53f*probing+4.11f*stoop-4.6f*drawAir,-24,56);
         }
         if(sick){
             float choke=Ease(age/.301f);
@@ -467,9 +568,13 @@ public sealed class Specimen {
         glance=Chase(glance,target,listen>0?11:8.37f,dt);elevation=Chase(elevation,pitch,7.91f,dt);
         float cock=listen*Pulse(age,.133f,.592f,1.593f);
         float cockSide=Sin((t-age)*1.39f+phase*.44f)>.0f?1:-1;
-        tilt=Chase(tilt,19.32f*cock*cockSide+3.57f*Sin(t*1.27f)+sideKick*13.5f+6.64f*lapse+8.47f*heaveIn,12.3f,dt);
-        throat.localRotation=Quaternion.Euler(-2.84f+10.2f*v-9.22f*charge+8.9f*attack-13.8f*retch+21.3f*fold-8.1f*heaveIn+16.67f*hurt+2.398f*breath-8.56f*headKick,glance*.282f-8.73f*sideKick,tilt*.17f);
+        tilt=Chase(tilt,17.43f*ear*testingSide+strikeSide*(10.87f*high-12.63f*low)+19.32f*cock*cockSide+3.57f*Sin(t*1.27f)+sideKick*13.5f+6.64f*lapse+8.47f*heaveIn,12.3f,dt);
+        throat.localRotation=Quaternion.Euler(-2.84f+10.2f*v-9.22f*charge+5.06f*attack-13.8f*retch+21.3f*fold-8.1f*heaveIn+16.67f*hurt+2.398f*breath-8.56f*headKick,glance*.282f-8.73f*sideKick,tilt*.17f);
         nape.localRotation=Quaternion.Euler(-1.48f+2.12f*breath-11.6f*charge+13.6f*attack+9.33f*retch+9.62f*expel+7.26f*lapse-9.21f*headKick,glance*.36f-13.6f*sideKick,tilt*.37f);
+        if(probing>0){
+            throat.localRotation*=Quaternion.Euler(-7.53f*probing+3.7f*stoop-1.89f*drawAir,0,2.7f*ear*testingSide);
+            nape.localRotation*=Quaternion.Euler(-5.12f*probing+2.3f*stoop,0,3.93f*ear*testingSide);
+        }
         head.rotation=lookRotation=face*Quaternion.Euler(3.1f+elevation-18.4f*charge+6.51f*attack+16.71f*hurt+11.4f*retch+5.18f*expel-9.32f*heaveIn+2.49f*lapse-13.28f*shiver-24.66f*headKick+31*collapse,
             glance+1.44f*Sin(t*2.41f)+3.81f*lapse-24.81f*sideKick,tilt+1.67f*Sin(t*4.17f)*nervous+strikeSide*attack*14.2f);
         jaw.localRotation=Quaternion.Euler(1.18f+1.02f*breath+Min(49.2f,36.2f*call+15.8f*fold+6.42f*headKick-17.33f*bite)+Abs(lapse)*5.07f,1.48f*Sin(t*3.25f),1.38f*call);
@@ -477,13 +582,25 @@ public sealed class Specimen {
         float reflex=Repeat(t+1.48f+.34f*Sin(.57f*t),6.81f);
         float blinkGoal=Pulse(reflex,.005f,.072f,.209f);
         blinkGoal=Max(blinkGoal,Clamp01(1-Abs(reflex-3.217f)/.050f)*.83f);
-        blink=Chase(blink,Clamp01(blinkGoal*1.37f+shiver*.86f+.81f*headKick),60,dt);
+        blink=Chase(blink,watch?0:Clamp01(blinkGoal*1.37f+shiver*.86f+.81f*headKick),60,dt);
         saccade=Chase(saccade,Clamp((target-glance)*.56f,-12,12)+2.11f*Sin(3.41f*t)+lapse*9,29,dt);
-        shade.localPosition=new Vector3(.085f*roll,(SurfaceAt(m.pos)+.006f)/scale,.125f+lurch);
+        shade.localPosition=new Vector3(.085f*roll,(SurfaceAt(m.pos)+.006f-root.position.y)/scale,.125f+lurch);
 
         var instant=Vector3.ClampMagnitude(Flat(root.position-previousRoot)/Max(.003f,dt),5.5f);
         var forecast=Vector3.Lerp(vel,instant,m.speed<.05f?.77f:.34f);
         Feet(face,forecast,dt,reset,lurch);
+        // Keep the gaze steady while the pelvis bears weight from foot to
+        // foot. Correct the base of the skull, never the viewer's camera.
+        var center=head.position;
+        var natural=Quaternion.Inverse(face)*(center-root.position)/scale;
+        bool walking=m.state==BehaviourState.Stalk||m.state==BehaviourState.Chase||
+            m.state==BehaviourState.Investigate||
+            m.state==BehaviourState.Withdraw||m.state==BehaviourState.Lured;
+        neckAnchor=reset||!walking?natural:Vector3.Lerp(neckAnchor,natural,Damp(7.23f,dt));
+        if(walking){
+            var correction=Vector3.Scale(neckAnchor-natural,new Vector3(.744f,.81f,.255f));
+            head.position=center+face*(Vector3.ClampMagnitude(correction,.046f)*(scale*v));
+        }
         int first=next;
         for(int k=0;k<2;k++){
             int i=(first+k)%2;float s=i*2-1;
@@ -517,13 +634,42 @@ public sealed class Specimen {
             var loose=new Vector3(s*(.681f+.019f*Sin(t*1.74f+i)+.043f*v+.095f*hurt+.173f*charge),
                 .661f+.028f*s+.027f*breath+.069f*v+.008f*Sin(t*4.69f)+.184f*charge,
                 .084f+s*.359f*roll+pulse-.159f*charge);
-            var poised=lead?new Vector3(s*1.024f,1.711f,-.237f):new Vector3(s*.764f,1.132f,.473f);
-            loose=Vector3.Lerp(loose,poised,charge);
+            var poised=lead?new Vector3(s*1.123f,1.648f,.257f):new Vector3(s*.764f,1.132f,.473f);
+            if(attackForm==1)poised=lead?new Vector3(s*.894f,2.175f,.121f):new Vector3(s*.763f,.937f,.356f);
+            else if(attackForm==2)poised=lead?new Vector3(s*1.005f,.902f,-.156f):new Vector3(s*.765f,1.368f,.366f);
+            loose=Vector3.Lerp(loose,poised,sw?Max(charge,1-Ease(age/.155f)):charge);
             var striking=lead?
                 new Vector3(s*(.749f-1.041f*hook),1.843f-.688f*hook,1.345f+.27f*bite-.158f*recoilArm):
                 new Vector3(s*(.552f-.367f*hook),1.115f+.437f*hook,1.319f+.133f*recoilArm);
+            // Aim at the height seen before commitment. Ducking during the
+            // actual lunge moves the operator below that fixed swipe.
+            if(scale>.8f){
+                // The claw crosses the armoured sternum, below the headset.
+                // Height is committed with the wind-up, so a late sidestep or
+                // duck can still carry an operator out of the attack.
+                float mark=1.736f-.998f*aimLow;
+                striking.y=mark-(lead?.409f+.247f*hook:.618f-.078f*hook);
+            }
             var hand=Vector3.Lerp(loose,striking,reach);
+            // The elbow takes a rounded path while the hand sweeps past it.
+            float arc=4*reach*(1-reach)*(lead?1:.53f);
+            hand+=new Vector3(s*(attackForm==1?.254f:.207f)*arc,(attackForm==2?-.083f:.076f)*arc,0);
             hand+=listen*new Vector3(s*.027f*Sin(1.03f*t+i),.029f*Sin(1.38f*t+2.4f*i)+.041f*i,.066f*s*Cos(1.15f*t));
+            bool testing=s==testingSide;
+            if(probing>0){
+                // The high shoulder stays folded against the body. The other
+                // hand reaches below the crop when investigating the ground.
+                float curl=testing?1:0;
+                hand+=new Vector3(-.093f*s*probing,
+                    (.042f+.451f*curl)*probing-.168f*stoop-.441f*curl*reachDown,
+                    (.083f+.506f*curl)*probing+.104f*stoop+.322f*curl*reachDown);
+                if(testing&&reachDown>0){
+                    var place=root.InverseTransformPoint(m.gaze);
+                    place.x=Clamp(place.x,-.14f,.14f)+s*.221f;
+                    place.y=.436f;place.z=Clamp(place.z-.236f,.568f,1.158f);
+                    hand=Vector3.Lerp(hand,place,reachDown);
+                }
+            }
             hand+=weightShift*((1.23f+.26f*s)*(1-reach));
             hand+=new Vector3(s*.117f*pull,.754f*pull,.695f*pull);
             var hold=new Vector3(s*(.599f-.134f*fold-.095f*heaveIn),1.175f+.133f*s-.176f*heaveIn,.573f-.094f*s+.304f*fold);
@@ -532,26 +678,152 @@ public sealed class Specimen {
             hand+=new Vector3(s*(.174f*spasm+.057f*recoil),.337f*spasm-.092f*recoil,-.227f*recoil);
             hand+=new Vector3(s*.039f*expel,.104f*heaveIn-.107f*expel,.044f*heaveIn+.019f*s*retch);
             if(collapse>0)hand=Vector3.Lerp(hand,new Vector3(s*.733f,.162f,.77f),collapse);
+            if(scale>.8f)upper[i].localPosition=shoulderRest[i];
             Vector3 shoulder=upper[i].position;
-            Vector3 palm=root.TransformPoint(hand);
+            if(armLimits>0){
+                for(int hit=0;hit<armLimits;hit++){
+                    var n=outside[hit];
+                    float shift=.117f-Vector3.Dot(n,shoulder-planes[hit]);
+                    if(shift>0)shoulder+=n*Min(.109f,shift);
+                }
+                upper[i].position=shoulder;
+            }
+            Vector3 palm=root.TransformPoint(hand)+wallLean;
             palm=Vector3.MoveTowards(shoulder,palm,1.262f*scale);
             Vector3 mid=Solve(shoulder,palm,right*s*(.398f+attack)-forward*.923f+Y*(.124f*reach),.683f*scale,.619f*scale);
-            upper[i].rotation=Quaternion.FromToRotation(face*new Vector3(.253f*s,-.618f,-.117f),mid-shoulder)*face;
-            elbow[i].position=mid;
-            elbow[i].rotation=Quaternion.FromToRotation(face*new Vector3(s*.122f,-.575f,.205f),palm-mid)*face;
-            wrist[i].position=palm;
             var wristTurn=face*Quaternion.Euler(-12.6f-53.4f*reach-9.4f*Sin(t*1.664f+i)-26.8f*pull+9.2f*roll*s-18*retch+13.7f*recoilArm,9.3f*s*Sin(t*1.97f)-26.13f*reach*s-24.7f*s*hook-46.3f*s*retch,-s*(6.1f+14.97f*charge+9.14f*roll+16*retch));
+            if(probing>0&&testing)
+                wristTurn*=Quaternion.Euler(7.15f*reachDown,-s*(16.4f*probing+6.78f*reachDown),6.1f*ear);
+            // The wrist stops short of the target plane. Leave the reach
+            // of the fingers plus the front of the plate carrier, even when
+            // a wearer ducks through the locked swing after commitment.
+            if(brace||sw||wind){
+                float sternum=Vector3.Dot(m.gaze-root.position,forward);
+                float span=scale*Vector3.Dot(wristTurn*new Vector3(-s*.063f,-.464f,.172f),forward);
+                float excess=Vector3.Dot(palm-root.position,forward)+Max(.072f*scale,span)+(.128f+.139f*scale)-sternum;
+                if(sternum>.51f*scale&&excess>0){
+                    palm-=forward*Min(.96f*scale,excess);
+                    mid=Solve(shoulder,palm,right*s*(.398f+attack)-forward*.923f+Y*(.124f*reach),.683f*scale,.619f*scale);
+                }
+            }
+            if(armLimits>0){
+                var shift=root.position-previousRoot;
+                FoldArm(shoulder,reset?mid:limbs[i].elbow+shift,reset?palm:limbs[i].wrist+shift,
+                    right*s,forward,wristTurn*new Vector3(0,-.359f,.149f),dt,ref palm,ref mid);
+            }
+            BendArm(i,s,shoulder,mid,palm,face);
             wrist[i].rotation=wristTurn;
             limbs[i]=new LimbPose{hip=leg,knee=joint,ankle=goal,foot=sole,
                 shoulder=shoulder,elbow=mid,wrist=palm,hand=wristTurn};
             digit[i].localRotation=Quaternion.Euler(-8.37f+5.54f*Sin(t*2.45f+i*1.73f)-16.2f*charge+10.7f*attack+24.2f*hook+6.2f*lapse+9.1f*heaveIn,s*7.44f*Sin(t*.94f),s*3);
+            if(testing&&probing>0)digit[i].localRotation*=Quaternion.Euler(18.88f*probing-28.32f*reachDown,0,0);
             if(hooks[i]){
                 hooks[i].localRotation=Quaternion.Euler(-7.61f+5.3f*Sin(t*3.01f+s)-13.1f*charge+15.3f*reach+16.8f*hook+9.17f*recoil,-s*1.62f,-s*2.33f);
                 spurs[i].localRotation=Quaternion.Euler(4.62f+4.9f*Sin(t*2.8f+s)-8.1f*hurt-9.3f*heaveIn,3.1f*s,s*(.81f+4.91f*reach));
             }
         }
-        if(!finalAttack&&(m.state==BehaviourState.Listen||m.Hostile))Fixate(m.gaze,.646f);
+        if(sw&&!finalAttack){
+            // Only during the very short strike. These points are attached to the
+            // same driven finger bones as the mesh and are never sent over the wire.
+            for(int i=0;i<2;i++){
+                float s=2*i-1;
+                ref var limb=ref limbs[i];
+                limb.palm=digit[i].position;
+                limb.longTip=digit[i].TransformPoint(-.077f*s,-.268f,.132f);
+                limb.inner=hooks[i]?hooks[i].TransformPoint(-.096f*s,-.251f,.141f):limb.longTip;
+                limb.outer=spurs[i]?spurs[i].TransformPoint(-.006f*s,-.216f,.146f):limb.longTip;
+            }
+        }
+        if(!finalAttack&&(watch||m.state==BehaviourState.Listen||m.state==BehaviourState.Investigate||m.Hostile))Fixate(m.gaze,.646f);
         boot=true;
+    }
+    // An adult is broader than its navigation capsule. At partitions, the
+    // hand grazes the wood and the elbow folds along it. One fixed query
+    // supplies both arms, including the wind-up at the end of a chase.
+    readonly Vector3[] shoulderRest=new Vector3[2];
+    readonly Collider[] obstructions=new Collider[10];
+    readonly Vector3[] planes=new Vector3[10],outside=new Vector3[10];
+    int armLimits;
+    Vector3 wallLean;
+    void ArmRoom(Vector3 foot,Vector3 ahead,float dt,bool reset){
+        armLimits=0;
+        if(scale<.8f)return;
+        var center=foot+Y*1.036f;
+        Vector3 lean=Vector3.zero;
+        int count=Physics.OverlapSphereNonAlloc(center,1.49f,obstructions,Walls,QueryTriggerInteraction.Ignore);
+        for(int j=0;j<count;j++){
+            if(!(obstructions[j] is BoxCollider box))continue;
+            var p=box.ClosestPoint(center);
+            if(p.y<foot.y+.393f||p.y>foot.y+1.934f)continue;
+            var away=Flat(center-p);
+            float dist=away.magnitude;
+            if(dist<.162f)continue;
+            var n=away/dist;
+            planes[armLimits]=p;outside[armLimits++]=n;
+            float space=.775f-.068f*Vector3.Dot(n,ahead);
+            lean+=n*Max(0,space-dist);
+        }
+        lean=Vector3.ClampMagnitude(lean,.281f);
+        wallLean=reset?lean:Vector3.Lerp(wallLean,lean,Damp(24.74f,dt));
+    }
+    void FoldArm(Vector3 shoulder,Vector3 prior,Vector3 priorHand,Vector3 side,Vector3 ahead,
+        Vector3 wristAxis,float dt,ref Vector3 palm,ref Vector3 elbow){
+        // Tangents to the closest edge also turn smoothly around a corner.
+        // Limit the wrist and the claw, then rotate the elbow around the
+        // shoulder-wrist axis without stretching either bone.
+        for(int j=0;j<armLimits;j++){
+            var p=planes[j];var n=outside[j];
+            float end=Vector3.Dot(n,palm-p)+Min(0,Vector3.Dot(wristAxis,n));
+            float push=.098f-end;
+            if(push>0){
+                Vector3 flow=Vector3.Cross(n,Y);
+                palm+=n*push+flow*(Vector3.Dot(flow,ahead)*Min(.226f,push*.46f));
+                palm.y=Mathf.Lerp(palm.y,Min(shoulder.y-.336f,palm.y+.073f),Clamp01(push*3.88f));
+                palm.y=MoveTowards(priorHand.y,palm.y,7.26f*dt);
+                palm=Vector3.MoveTowards(shoulder,palm,1.265f);
+                elbow=Solve(shoulder,palm,side*.529f-ahead*.951f,.683f,.619f);
+            }
+            float maxWrist=14.1f*dt;
+            if((palm-priorHand).sqrMagnitude>maxWrist*maxWrist){
+                palm=Vector3.MoveTowards(priorHand,palm,maxWrist);
+                palm+=n*Max(0,.098f-Vector3.Dot(n,palm-p)-Min(0,Vector3.Dot(wristAxis,n)));
+                palm=Vector3.MoveTowards(shoulder,palm,1.265f);
+                elbow=Solve(shoulder,palm,side*.529f-ahead*.951f,.683f,.619f);
+            }
+            bool over=(elbow-prior).sqrMagnitude>dt*dt*151.29f;
+            if(!over&&Vector3.Dot(n,elbow-p)>.113f)continue;
+            var line=palm-shoulder;
+            var axis=line.normalized;
+            var pivot=shoulder+axis*Vector3.Dot(elbow-shoulder,axis);
+            var planeAxis=n-axis*Vector3.Dot(n,axis);
+            float len=planeAxis.magnitude;
+            float radius=Vector3.Distance(pivot,elbow);
+            if(radius<.003f||len<.01f)continue;
+            if(over){
+                var old=Vector3.ProjectOnPlane(prior-pivot,axis);
+                if(old.sqrMagnitude>.0001f)
+                    elbow=pivot+Vector3.RotateTowards(old.normalized*radius,elbow-pivot,10.55f*dt/radius,0);
+                if(Vector3.Dot(n,elbow-p)>.113f)continue;
+            }
+            planeAxis/=len;
+            float along=Clamp((.113f-Vector3.Dot(pivot-p,n))/len,-radius,radius);
+            float lift=Sqrt(Max(0,radius*radius-along*along));
+            var tangent=Vector3.Cross(axis,planeAxis);
+            if(Vector3.Dot(tangent,prior-pivot)<0)tangent=-tangent;
+            elbow=pivot+planeAxis*along+tangent*lift;
+        }
+    }
+    // Transport the shoulder roll through the elbow. Two independent
+    // shortest-arc swings used to twist the elbow shut when the arms rose above it.
+    void BendArm(int i,float s,Vector3 shoulder,Vector3 mid,Vector3 palm,Quaternion face){
+        Vector3 humerus=mid-shoulder,forearm=palm-mid;
+        Vector3 restUpper=new Vector3(.253f*s,-.618f,-.117f);
+        Vector3 restLower=new Vector3(.122f*s,-.575f,.205f);
+        var up=Quaternion.FromToRotation(face*restUpper,humerus)*face;
+        var low=Quaternion.FromToRotation(up*restLower,forearm)*up;
+        upper[i].rotation=up;
+        elbow[i].SetPositionAndRotation(mid,low);
+        wrist[i].position=palm;
     }
     // In the last attack, solve from the final shoulders toward the outside
     // of the mask. A normal gameplay swipe would pass between the two eyes.
@@ -574,10 +846,7 @@ public sealed class Specimen {
             palm=Vector3.MoveTowards(shoulder,palm,1.265f);
             var pole=facing*new Vector3(edge*1.03f,lead?.661f:.154f,.612f);
             var mid=Solve(shoulder,palm,pole,.683f,.619f);
-            upper[i].rotation=Quaternion.FromToRotation(face*new Vector3(.253f*s,-.618f,-.117f),mid-shoulder)*face;
-            elbow[i].position=mid;
-            elbow[i].rotation=Quaternion.FromToRotation(face*new Vector3(s*.122f,-.575f,.205f),palm-mid)*face;
-            wrist[i].position=palm;
+            BendArm(i,s,shoulder,mid,palm,face);
             var turn=face*Quaternion.Euler(8+5*extend+6*grip,-s*(13+9*grip),-s*(4+16*extend));
             var axis=turn*new Vector3(.011f*s,-.194f,.093f);
             var limit=Vector3.RotateTowards((palm-mid).normalized,axis.normalized,.966f,0);

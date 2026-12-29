@@ -31,12 +31,21 @@ public static partial class Site {
         y.Light(P(10.3f,5.42f,7.9f),"c3cdca",5.1f,9.25f);
         for(int i=0;i<3;i++)y.Light(Plan.Stations[i]+Y*.37f,"ff7241",2.36f,3.85f);
         for(int i=0;i<4;i++)y.Light(Plan.Ammo[i]+Y*.24f,"b3c99c",.73f,2.28f);
+        // Service shed. Daylight leaks in past the torn front seal but the
+        // mechanic's lamp and the second pool above the lathe are on circuit 4.
+        y.Light(P(-16.227f,2.786f,-18.329f),"f0b16d",6.03f,6.26f);
+        y.Light(P(-19.693f,2.131f,-14.524f),"afbfbb",3.41f,4.97f);
+        y.Light(P(-13.071f,2.93f,-16.531f),"c6bb91",1.59f,4.331f);
         y.GroundWorks();
         y.Barrier(P(0,-.143f,0),P(75,.25f,75));
         // Landmark dressing uses its own sequence, independent of terrain detail.
         y.rng=new System.Random(91798);
         Barn(y); Outbuilding(y,-1); Outbuilding(y,1);
-        Power(y); Pen(y); Perimeter(y); Truck(y); Wild(y);
+        Power(y); Pen(y); Perimeter(y);
+        y.Detail(1);
+        Truck(y);
+        y.Detail(0);
+        Wild(y);
         // Keep the dressing deterministic across mobile foliage densities.
         y.rng=new System.Random(947622);
         FarmTraces(y);
@@ -49,7 +58,18 @@ public static partial class Site {
             var p=Flat(Plan.Ammo[i]);
             FieldCases(y,p,i);
         }
-        y.Dump();return y;
+        y.rng=new System.Random(1008357);
+        FarmCircuits(y);
+        MachineShed(y);
+        Sluice(y);
+        RestlessStock(y);
+        YardReturns(y);
+        InterruptedRepair(y);
+        WaterWorks(y);
+        y.InstallRainwater();
+        y.Dump();
+        y.SetWeather();
+        return y;
     }
     static void Barn(Yard y){
         y.Box(P(0,-.087f,20.25f),P(16.88f,.18f,12.49f),"b2a591",2,false,.236f);
@@ -133,11 +153,17 @@ public static partial class Site {
             SashWall(y,o,s,k,c,tex);
             y.Box(o+P(-s*5.3f,1.53f,k*1.44f),P(.45f,3.077f,.178f),Tin,10);
             y.Box(o+P(-s*5.35f,2.235f,k*1.397f),P(.442f,.509f,.021f),"a78c61");
-            for(int i=0;i<9;i++){
-                float x=i*.615f;
-                float h=(5.52f-x)*.318f;
-                y.Box(o+P(s*(x+.153f),3.567f+h*.5f,7.031f*k),P(.622f,h,.154f),Iron,4);
-                y.Box(o+P(-s*(x+.153f),3.567f+h*.5f,7.031f*k),P(.622f,h,.154f),Iron,4);
+            // Continuous end panels meet the roof underside all the way to
+            // the ridge. The exposed runs are trimmed on the outside only.
+            for(int d=-1;d<=1;d+=2){
+                var seam=o+P(0,3.601f,k*7.032f);
+                for(int side=-1;side<=1;side+=2){
+                    var a=seam+Z*(side*.094f);
+                    var b=a+X*(d*5.479f);
+                    y.Facet(a,b,b+Y*.031f,a+Y*1.745f,left?"716752":"768274",4,.494f,.691f,true,Z*side);
+                }
+                y.Rod(seam+P(0,1.771f,k*.458f),seam+P(d*5.839f,-.058f,k*.458f),.142f,left?"786249":"6b6d59",3,depth:.207f);
+                y.Box(seam+P(2.344f*d,.524f,k*.112f),P(.1f,1.031f,.119f),left?"65513a":"4f5a4c",0);
             }
             y.BoxQ(o+P(k*2.863f,4.481f,0),P(6.104f,.197f,14.93f),Quaternion.Euler(0,0,k*-17.6f),left?"6b574a":"78807b",4);
             y.Box(o+P(k*5.698f,3.531f,0),P(.11f,.208f,14.92f),Steel,10);
@@ -153,7 +179,7 @@ public static partial class Site {
             y.Rod(o+P(-s*5.35f,2.479f,i*1.75f),o+P(-s*6.43f,3.253f,i*1.75f),.067f,Steel);
         }
         y.Box(o+P(-s*5.98f,3.334f,0),P(1.34f,.102f,3.91f),Iron,4);
-        EnamelNotice(y,left?Print.Pump:Print.Hatch,o+P(-s*6.67f,3.365f,0),s*90,left?2.627f:2.395f,.522f,left?"604336":"4e5147",left?-.78f:.38f,.333f);
+        EnamelNotice(y,left?Print.Pump:Print.Hatch,o+P(-s*6.67f,3.365f,0),s*90,left?1.838f:1.715f,.362f,left?"604336":"4e5147",left?-.78f:.38f,.232f);
         ServiceFacades(y,o,s);
         ServiceThreshold(y,o,s);
         Lamp(y,o+P(-s*5.892f,3.002f,-.1f),left?"e6ba83":"d3d9bd");
@@ -238,7 +264,6 @@ public static partial class Site {
         y.Box(c+P(0,3.59f,-3.804f),P(7.78f,.412f,.38f),"727364",10);
         y.Box(c+P(0,3.379f,-3.809f),P(7.21f,.171f,.44f),Black,11);
         y.Box(c+P(0,3.258f,-3.809f),P(7.17f,.072f,.46f),"a88d56",3);
-        EnamelNotice(y,Print.Pen,c+P(-2.07f,3.609f,-4.172f),0,1.718f,.357f,"464b44",-.244f,.217f);
         Vector3 p=Flat(Plan.Switch);
         y.Box(p+Y*.648f,P(.748f,1.29f,.542f),"8d794c",10,true);
         y.Box(p+Y*1.03f-Z*.299f,P(.612f,.439f,.074f),Black);
@@ -304,17 +329,19 @@ public static partial class Site {
         y.Tube(v+Y*14.683f,v+Y*14.91f,.086f,.087f,"ff5931",-1,8,false,1.1f);
         y.Halo(v+Y*14.92f,2,"eb3d21",.561f);
         TankDetails(y,v);
+        y.Detail(4);
         WindPump(y);
+        y.Detail(0);
     }
 
 
     static void Perimeter(Yard y){
-        Vector3[] sides={P(-24.95f,0,-24),P(24.95f,0,-24),P(24.95f,0,28),P(-24.95f,0,28)};
+        Vector3[] sides={P(-27.95f,0,-27),P(27.95f,0,-27),P(27.95f,0,30),P(-27.95f,0,30)};
         for(int i=0;i<4;i++){
             var a=sides[i];var b=sides[(i+1)%4];
             y.Barrier((a+b)*.5f+Y*1.88f,P(.221f,4.1f,Vector3.Distance(a,b)),Quaternion.LookRotation(b-a));
-            for(int j=0;j<19;j++){
-                var l=Vector3.Lerp(a,b,j/19f);var h=Vector3.Lerp(a,b,(j+1)/19f);
+            for(int j=0;j<22;j++){
+                var l=Vector3.Lerp(a,b,j/22f);var h=Vector3.Lerp(a,b,(j+1)/22f);
                 y.ShadePatch(l,.224f,.233f,.578f);
                 FencePanel(y,l,h,i,j);
             }

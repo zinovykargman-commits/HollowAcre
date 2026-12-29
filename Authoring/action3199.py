@@ -1,4 +1,4 @@
-"""Attach seven editable actions sampled from the running game at 36 fps.
+"""Attach eleven editable actions sampled from the running game at 36 fps.
 
 After specimen.py has written both runtime meshes and the source rig, run
 blender -b Specimen3199.blend --python-exit-code 1 --python action3199.py
@@ -25,6 +25,10 @@ moments = {
     'Retch': ((10, 'Heave'), (36, 'Swallow'), (60, 'Shell clears jaw'), (98, 'Straighten')),
     'Impact': ((15, 'Low left'), (28, 'Chest'), (40, 'Head'), (136, 'Recover')),
     'Containment': ((54, 'Gate drops'),),
+    'Watch': ((16, 'Catches sight'), (37, 'Only the eyes move'), (111, 'Breaks for the dropped magazine')),
+    'Withdraw': ((15, 'Veer'), (64, 'Round on the sound'), (82, 'Hold')),
+    'Doorway': ((13, 'Locate'), (29, 'Lead with the ear'), (47, 'Heel settles'), (62, 'Commit to pursuit')),
+    'Scent': ((13, 'Stop by sound'), (34, 'Draw air'), (43, 'Second breath'), (49, 'Test ground'), (93, 'Lose trail')),
 }
 rig.animation_data_clear()
 rig.animation_data_create()

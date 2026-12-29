@@ -88,6 +88,34 @@ public partial class Review {
         Tick(10.8f);Check(w.beings[1].Alive&&!w.eggs[0].live,"brood hatches");
         w.eggs[2].live=true;w.eggs[2].spot=Plan.Arrival;w.eggs[2].left=8;
         Tick(1,15);Check(!w.eggs[2].live&&!w.beings[3].Alive,"intercept hatch");
+        foreach(int gun in new[]{1,2}){
+            w=new Mission{present=3,run=51};w.BeginField();sim=new Simulation(grid,list,w);
+            Place(0,Plan.Arrival,Plan.Trap);
+            Place(1,Plan.Arrival+Vector3.right,Plan.Trap);w.time=10;
+            int rounds=0;void Send(int serial,int mission=51){
+                sim.PeerShot(1,new Command{serial=serial,target=mission,gun=gun,pos=list[1].head,dir=Vector3.up});
+                rounds=w.fired[1];
+            }
+            Send(1);Send(2);
+            Check(rounds==2,"coalesced legitimate shots "+gun);
+            Send(3);Check(rounds==2,"third burst bounded "+gun);
+            w.time+=.31f;Send(1);Send(4,50);Check(rounds==2,"duplicate and old operation ignored "+gun);
+            Send(4);Check(rounds==3,"normal cadence restored "+gun);
+            w.protect[0]=120;w.health[1]=0;w.bleed[1]=38;
+            for(int j=0;j<120;j++){
+                var spot=Plan.Arrival+Vector3.forward*(j*.014f);
+                Place(0,spot,spot+Vector3.right*.72f+Vector3.up*.76f);
+                sim.Control(0,17);sim.Tick(1/72f);
+            }
+            Check(w.Towed(1)&&GroundDistance(list[1].root,w.prone[1])>.86f,"controlled drag despite stale pose");
+            Vector3 parked=w.prone[1];
+            w=JsonUtility.FromJson<Mission>(JsonUtility.ToJson(w));
+            sim=new Simulation(grid,list,w);Tick(1);
+            Check(!w.Towed(1)&&w.Anchored(1)&&(w.DownAt(1,list)-parked).sqrMagnitude<.001f,"tracking loss and authority migration preserve casualty");
+            Place(0,parked-Vector3.forward*.716f,parked+Vector3.up*.77f);
+            Tick(3,10);
+            Check(!w.Anchored(1)&&w.health[1]==62&&w.saved[0]==1,"revive at settled location clears marker");
+        }
         Debug.Log("HA_MISSION_PROOF "+passed+" checks passed");
     }
 }

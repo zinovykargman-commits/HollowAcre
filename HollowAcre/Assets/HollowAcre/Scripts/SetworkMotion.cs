@@ -4,10 +4,10 @@ using static HollowAcre.Art;
 
 namespace HollowAcre {
 public sealed partial class Yard {
-    struct Spindle { public Transform pivot;public Vector3 axis;public float rate,range; }
+    struct Spindle { public Transform pivot;public Vector3 axis;public float rate,range,turn,speed;public int circuit; }
     readonly List<Spindle> spindles=new List<Spindle>(2);
     public void Rotor(Vector3 hub,Vector3 axis,float speed,float range,System.Action<Yard> build) {
-        var moving=new Yard("Vent rotor"){singleBatch=true};
+        var moving=new Yard("Vent rotor"){singleBatch=true,farmPlot=farmPlot,sublevel=sublevel};
         moving.lamps.AddRange(lamps);
         build(moving);
         var pivot=moving.root;pivot.SetParent(root,false);pivot.localPosition=hub;
@@ -16,7 +16,8 @@ public sealed partial class Yard {
             piece.Bake(pivot,"Vanes",world);
             triangles+=piece.tri.Count/3;batches++;
         }
-        spindles.Add(new Spindle{pivot=pivot,axis=axis.normalized,rate=speed,range=range*range});
+        int circuit=farmPlot?CircuitFor(hub):0;
+        spindles.Add(new Spindle{pivot=pivot,axis=axis.normalized,rate=speed,range=range*range,circuit=circuit,speed=1});
     }
     void Ventilate(Vector3 eye) {
         float t=Time.time;
@@ -24,6 +25,12 @@ public sealed partial class Yard {
             var v=spindles[k];
             if((v.pivot.position-eye).sqrMagnitude>v.range)continue;
             float turn=t*v.rate+Mathf.Sin(t*.53f+v.rate)*13f;
+            if(v.circuit>0){
+                float current=(DeadCircuits&v.circuit)!=0?0:1;
+                v.speed=Mathf.MoveTowards(v.speed,current,Time.deltaTime*(current==0?.43f:.84f));
+                v.turn=(v.turn+Time.deltaTime*v.rate*v.speed)%360;
+                spindles[k]=v;turn=v.turn;
+            }
             v.pivot.localRotation=Quaternion.AngleAxis(turn,v.axis);
         }
     }

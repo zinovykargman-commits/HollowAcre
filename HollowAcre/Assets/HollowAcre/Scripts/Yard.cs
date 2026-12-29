@@ -15,12 +15,13 @@ public static class Plan {
     public static readonly Vector3[] Ammo={new Vector3(-11.726f,.98f,-6.65f),new Vector3(11.675f,.98f,2.54f),new Vector3(5.98f,.98f,15.35f),new Vector3(-2.6f,.98f,-18.0f)};
     public static readonly Vector3[] Guns={new Vector3(-1.05f,1.01f,-76.55f),new Vector3(1.05f,1.01f,-76.5f)};
     public static readonly Vector3[] Running={new Vector3(-10,0,12),new Vector3(-12,0,-2),new Vector3(-9.5f,0,-11),new Vector3(9,0,-11),new Vector3(11.5f,0,-1),new Vector3(9,0,11),new Vector3(1,0,14),new Vector3(-1,0,1)};
-    public const float MaxX=25, MinZ=-24,MaxZ=28;
+    public const float MaxX=28, MinZ=-27,MaxZ=30;
     public static int Building(Vector3 p){
         if(p.z<-60)return 4;
         if(p.z>14 && p.z<26.5f && Mathf.Abs(p.x)<8.4f)return 3;
         if(p.x<-12.8f&&p.x>-23.4f&&p.z>-8.9f&&p.z<5.15f)return 1;
         if(p.x>12.8f&&p.x<23.4f&&p.z>-9.3f&&p.z<5.15f)return 2;
+        if(p.x< -13.5f&&p.x> -21.5f&&p.z> -21.8f&&p.z< -13.8f)return 6;
         return 0;
     }
 }
@@ -51,7 +52,13 @@ public sealed partial class Yard {
     readonly Vector3 up=Vector3.up,rt=Vector3.right,fw=Vector3.forward;
     public Random rng=new Random(3199);
     public float R(float low=0,float high=1)=> (float)rng.NextDouble()*(high-low)+low;
-    public Yard(string name){root=Node(name);}
+    internal bool sublevel;
+    bool farmPlot;
+    public Yard(string name){
+        root=Node(name);
+        sublevel=name.StartsWith("03 /",StringComparison.Ordinal);
+        farmPlot=name.StartsWith("02 /",StringComparison.Ordinal);
+    }
     [System.Diagnostics.Conditional("ACRE_QA")]
     public void ShadePatch(Vector3 p,float rx,float rz,float strength=.57f,float yaw=0){
         #if ACRE_QA
@@ -69,6 +76,7 @@ public sealed partial class Yard {
         using(var w=new System.IO.StreamWriter(path)){
             foreach(var a in root.GetComponentsInChildren<BoxCollider>()){
                 var q=a.transform;
+                if(q.parent!=root)continue; // Tripod and rolling parts do not cast fixed shadows.
                 var m=q.position+q.rotation*a.center;
                 var d=a.size;
                 if(m.y-d.y*.5f>.43f||m.y+d.y*.5f<.08f||Mathf.Abs(m.x)>34||Mathf.Abs(m.z)>34)continue;
@@ -103,13 +111,13 @@ public sealed partial class Yard {
     }
     public void Light(Vector3 p,string rgb,float intensity,float radius){
         Color color=Hex(rgb).linear;
-        lamps.Add(new Pool{pos=p,r2=radius*radius,rgb=new Vector3(color.r,color.g,color.b)*intensity,building=Plan.Building(p)});
+        lamps.Add(new Pool{pos=p,r2=radius*radius,rgb=new Vector3(color.r,color.g,color.b)*intensity,building=sublevel?5:Plan.Building(p)});
     }
     public void Halo(Vector3 p,float diameter,string rgb,float power){
         halos.Add(Glow(root,p,Vector2.one*diameter,rgb,power));
     }
     Vector4 Bake(Vector3 p,Vector3 n){
-        int room=Plan.Building(p+n*.04f);
+        int room=sublevel?5:Plan.Building(p+n*.04f);
         bool open=room==0;
         bool bunker=room==4;
         float y=p.y;
@@ -120,9 +128,10 @@ public sealed partial class Yard {
         if(bunker)col=new Vector3(.112f,.128f,.125f);
         else if(!open)col=new Vector3(.018f,.022f,.032f);
         else col=new Vector3(.046f,.060f,.068f);
-        if(!open){
+        if(!open&&!sublevel){
             float edge=bunker?Mathf.Min(6-Mathf.Abs(p.x),6.3f-Mathf.Abs(p.z+78)):
                 room==3?Mathf.Min(8.4f-Mathf.Abs(p.x),6.25f-Mathf.Abs(p.z-20.25f)):
+                room==6?Mathf.Min(4-Mathf.Abs(p.x+17.5f),4-Mathf.Abs(p.z+17.8f)):
                 Mathf.Min(5.3f-Mathf.Abs(Mathf.Abs(p.x)-18.1f),7.1f-Mathf.Abs(p.z+1.95f));
             if(n.y>.58f&&y<.5f)floor*=Mathf.Lerp(.47f,1,Mathf.Clamp01(edge*.65f));
         }
@@ -135,13 +144,23 @@ public sealed partial class Yard {
             if(room!=l.building)v*=.18f;
             col+=l.rgb*v;
         }
-        return new Vector4(col.x*floor,col.y*floor,col.z*floor,open?1:.035f);
+        // Only farm vertices carry circuit identifiers. Unlit moving objects,
+        // forward station and the underground mission keep normal sky values.
+        float sky=open?1:.035f;
+        if(farmPlot){
+            floor*=open?.763f:.701f;
+            sky=open?.771f:room==6?-4:room>=1&&room<=3?-room:.035f;
+        }
+        return new Vector4(col.x*floor,col.y*floor,col.z*floor,sky);
     }
     bool singleBatch;
     Batch Choose(Vector3 p){
         int cell=singleBatch?0:Mathf.FloorToInt((p.x+5)/10f)+128*Mathf.FloorToInt((p.z+5)/10f);
         if(roomPass>0)cell=RoomCell();
-        else if(!singleBatch&&p.z> -59&&(Mathf.Abs(p.x)>25f||Mathf.Abs(p.z-2f)>26f)){
+        // The vehicle's open rear doors extend into the arrival view long
+        // after the six wheels and engine compartment are out of sight.
+        else if(detail!=0)cell=detail==1&&p.x< -3.316f?2707:2700+detail;
+        else if(!singleBatch&&p.z> -59&&(Mathf.Abs(p.x)>28f||Mathf.Abs(p.z-1.5f)>28.5f)){
             // Distant trunk, bank and horizon meshes share eight coherent sectors.
             // Keeping the fence-side cells small preserves close-range culling.
             int sector=Mathf.FloorToInt(Mathf.Atan2(p.x,p.z)*(4f/Mathf.PI));
@@ -163,6 +182,9 @@ public sealed partial class Yard {
         if(lx<.00001f||ly<.00001f)return;
         Vector3 n=Vector3.Cross(u,v)/(lx*ly);
         float w=lx*scale,h=ly*scale;
+        // Narrow edges are not light-map charts. They can share the endpoint
+        // irradiation without subdividing e.g. a window bead every metre.
+        if(farmPlot&&lx*ly<=.061f)step=Mathf.Max(step,3.75f);
         int a=Mathf.Max(1,Mathf.CeilToInt(lx/step)),d=Mathf.Max(1,Mathf.CeilToInt(ly/step));
         int start=b.p.Count;
         if(lx*ly>.061f && c.a<253 && (mid.z < -60 || Mathf.Max(Mathf.Abs(mid.x),Mathf.Abs(mid.z))<29f))
@@ -209,6 +231,7 @@ public sealed partial class Yard {
         if(p0.z> -59&&p1.z> -59&&thick<.031f){
             // A swept, three-sided cable avoids double end caps at every sag
             // sample. Keep the station's existing fixture profiles unchanged.
+            if(farmPlot&&drop<.18f)count=Mathf.Min(count,drop<.073f?3:5);
             var curve=new Vector3[count+1];
             for(int i=0;i<=count;i++){
                 float f=i/(float)count;
@@ -228,6 +251,10 @@ public sealed partial class Yard {
                      bool capped=true,bool rollUV=false){
         Vector3 axis=b-a;float len=axis.magnitude;
         if(len<.00001f)return;
+        if(farmPlot&&Quest2&&!singleBatch){
+            float rmax=Mathf.Max(r,r2);
+            if(rmax<.071f)sides=Mathf.Min(sides,rmax<.012f?4:rmax<.026f?5:rmax<.043f?6:7);
+        }
         var batch=Choose((a+b)*.5f);
         Vector3 dir=axis/len;
         Vector3 x=Vector3.Cross(dir,Mathf.Abs(dir.y)>.96f?fw:up).normalized;

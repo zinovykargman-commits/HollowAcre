@@ -127,6 +127,8 @@ public partial class Operation {
                 Check(Quaternion.Angle(pilot.r.aim,pilot.r.pose.rotation)>20&&Quaternion.Angle(v.root.rotation,Quaternion.identity)<3,"wrist decoupled from pointer ray");
                 XRHand(RHand,rh,Quaternion.identity);
                 yield return Stereo("pistol");
+                yield return TestGlass(false);
+                XRHand(RHand,rh,Quaternion.identity);yield return new WaitForSecondsRealtime(.22f);
                 int before=gun.loaded;
                 CA.ConformanceAutomationSetFloat(RHand,RHand+"/input/trigger/value",1);
                 yield return new WaitForSecondsRealtime(.11f);
@@ -191,32 +193,55 @@ public partial class Operation {
                 Check(gun.atBelt,"cross draw returned on release");
                 yield return XRBench();
 
-                Session(Phase.Field,77);ApplyState();XRHead(1.68f);
-                yield return new WaitForSecondsRealtime(.813f);
-                yield return Stereo("night");
-                var originalPosition=eye.transform.position;
-                var originalRotation=eye.transform.rotation;
-                int normalView=eye.cullingMask;
-                world.health[Slot]=0;world.bleed[Slot]=38;
-                for(int f=0;f<65&&!encounter.Playing;f++)yield return null;
-                Check(encounter.Playing&&!menu.Visible,"XR casualty starts in world");
-                float clash=clock;
-                float wall=Time.realtimeSinceStartup;
-                while(encounter.Playing&&clock-clash<.661f)yield return null;
-                Debug.Log($"HA_XR strike t={clock-clash:F3} wall={Time.realtimeSinceStartup-wall:F3} active={encounter.Playing}");
-                yield return Stereo("last-sight");
-                Check(encounter.Playing&&eye.cullingMask!=normalView,"local stereo attack isolated");
-                Check((eye.transform.position-originalPosition).sqrMagnitude<.000001f&&Quaternion.Angle(originalRotation,eye.transform.rotation)<.1f,
-                    "attack never moves headset view");
-                XRHead(1.61f,12);for(int f=0;f<9;f++)yield return null;
-                Check(Mathf.Abs(eye.transform.position.y-1.61f)<.014f&&Quaternion.Angle(originalRotation,eye.transform.rotation)>10,"XR head remains mobile during attack");
-                XRHead(1.68f);
-                for(int f=0;f<2200&&encounter.Playing;f++)yield return null;
-                Check(!encounter.Playing&&menu.page==Page.End&&eye.cullingMask==normalView,"stereo restored after defeat");
-                yield return Stereo("defeat");
+                foreach(bool site in new[]{false,true}){
+                    world.deep=site;
+                    string env=site?"low-":"";
+                    Session(Phase.Field,site?78:77);ApplyState();XRHead(1.68f);
+                    yield return new WaitForSecondsRealtime(.813f);
+                    yield return Stereo(env+"night");
+                    var originalPosition=eye.transform.position;
+                    var originalRotation=eye.transform.rotation;
+                    int normalView=eye.cullingMask;
+                    world.health[Slot]=0;world.bleed[Slot]=38;
+                    for(int f=0;f<65&&!Attacking;f++)yield return null;
+                    Check(Attacking&&!menu.Visible,"XR casualty starts in world");
+                    float clash=clock;
+                    float wall=Time.realtimeSinceStartup;
+                    while(Attacking&&clock-clash<(site?.437f:.661f))yield return null;
+                    Debug.Log($"HA_XR strike t={clock-clash:F3} wall={Time.realtimeSinceStartup-wall:F3} active={Attacking}");
+                    yield return Stereo(env+"last-sight");
+                    Check(Attacking&&eye.cullingMask!=normalView,"local stereo attack isolated");
+                    Check((eye.transform.position-originalPosition).sqrMagnitude<.000001f&&Quaternion.Angle(originalRotation,eye.transform.rotation)<.1f,
+                        "attack never moves headset view");
+                    XRHead(1.61f,12);for(int f=0;f<9;f++)yield return null;
+                    Check(Mathf.Abs(eye.transform.position.y-1.61f)<.014f&&Quaternion.Angle(originalRotation,eye.transform.rotation)>10,"XR head remains mobile during attack");
+                    XRHead(1.68f);
+                    for(int f=0;f<2200&&Attacking;f++)yield return null;
+                    Check(!Attacking&&menu.page==Page.End&&eye.cullingMask==normalView,"stereo restored after defeat");
+                    yield return Stereo(env+"defeat");
+                }
             }
         }
         Debug.Log($"HA_XR_END checks={checks} failed={failed}");Application.Quit();
+    }
+    IEnumerator TestGlass(bool left){
+        var v=gun.view;
+        var side=left?LHand:RHand;
+        string label=left?"carbine-left":"pistol-right";
+        var offset=v.root.InverseTransformPoint(v.sight.position);
+        Vector3 pupil=new Vector3(left?-.032f:.032f,1.68f,0);
+        var aim=pupil+Z*(left?.361f:.45f)-offset;
+        var level=left?Quaternion.Euler(-1.38f,0,0):Quaternion.identity;
+        XRHand(side,aim,level);
+        yield return new WaitForSecondsRealtime(.381f);
+        var d=v.sight.InverseTransformPoint(pilot.floor+pupil);
+        Debug.Log($"HA_XR {label} eye relief={d:F4} hand={aim:F4}");
+        Check(Mathf.Abs(d.x)<.008f&&Mathf.Abs(d.y)<.007f&&d.z<-.29f,"sight aligned with dominant eye "+label);
+        yield return Stereo(label);
+        XRHand(side,aim+X*(left?-.04f:.04f),level);
+        yield return new WaitForSecondsRealtime(.213f);
+        Check(Mathf.Abs(v.sight.InverseTransformPoint(pilot.floor+pupil).x)>.028f,"optic moved off pupil "+label);
+        yield return Stereo(label+"-offset");
     }
     IEnumerator XRBench(){
         const string pressure="/input/squeeze/value";
@@ -250,6 +275,8 @@ public partial class Operation {
         if(gun.weapon!=2){Grip(LHand,false);XRHead(1.68f);yield break;}
         var v=gun.view;
         XRHand(LHand,rest-pilot.floor+Y*.236f,benchTurn);
+        yield return new WaitForSecondsRealtime(.144f);XRHead(1.68f);
+        yield return TestGlass(true);
         yield return new WaitForSecondsRealtime(.199f);
         XRHead(1.68f,19);XRHand(LHand,hand,flat);
         yield return new WaitForSecondsRealtime(.44f);

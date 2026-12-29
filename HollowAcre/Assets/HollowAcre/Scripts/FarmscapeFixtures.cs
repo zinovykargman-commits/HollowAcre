@@ -10,17 +10,9 @@ public static partial class Site {
         y.Barrier(top+Y*.164f,P(.911f,.328f*.896f,.614f));
         float angle=ground.x<0?-90:90;
         var q=Quaternion.AngleAxis(angle,Y);
-        var u=q*X;var f=-(q*Z);
+        var f=-(q*Z);
         HardCase(y,ground,q,P(.78f,.61f,1.17f),index==3?"63664f":"5b6551",Print.Medic,false);
         HardCase(y,top,q,P(.614f,.328f,.911f),index==1?"867450":"858465",Print.Cartridges,false);
-        var plate=ground+Y*1.046f-f*.209f;
-        EnamelNotice(y,Print.Resupply,plate,angle,.71f,.174f,"3e4941",0,.372f);
-        for(int s=-1;s<=1;s+=2){
-            var leg=plate+u*s*.239f;
-            y.Rod(leg-Y*.079f-f*.051f,leg-Y*.012f-f*.051f,.019f,"484b3f");
-            y.Rod(leg-Y*.011f-f*.056f,leg-Y*.088f-f*.155f,.021f,"686653");
-            y.BoxQ(leg-Y*.094f-f*.047f,P(.07f,.034f,.086f),q,"5c5e53",0);
-        }
         y.BoxQ(ground+Y*.966f+f*.147f,P(.249f,.04f,.091f),q,"464b3f",0);
         y.BoxQ(ground+Y*.984f+f*.147f,P(.181f,.027f,.052f),q,"caccab",rough:1.1f);
         y.ShadePatch(ground,.856f,.607f,.859f);
@@ -96,10 +88,10 @@ public static partial class Site {
     }
 
     static void FencePanel(Yard y,Vector3 a,Vector3 b,int side,int j){
-        int id=side*19+j;
+        int id=side*22+j;
         float lean=y.R(-7,7);
-        bool entry=side==0&&j>=9&&j<=10;
-        if(!(entry&&j==10)){
+        bool entry=side==0&&j>=10&&j<=11;
+        if(!(entry&&j==11)){
             y.BoxQ(a+Y*.885f,P(.162f,1.902f,.165f),Quaternion.Euler(Mathf.Sin(id*2.18f)*2.4f,lean,lean*.45f),Creosote,13,scale:.691f);
         }
         if(entry){
@@ -114,9 +106,9 @@ public static partial class Site {
                 var foot=middle+n*k*width*.49f;
                 y.Rod(foot+Y*.218f,foot+Y*1.651f,.086f,"66543d",0);
             }
-            float s=j==9?1:-1;
+            float s=j==10?1:-1;
             y.Rod(middle-n*s*width*.456f+Y*.347f,middle+n*s*width*.436f+Y*1.562f,.065f,"605747",0);
-            if(j==9){
+            if(j==10){
                 EnamelNotice(y,Print.NoEntry,middle+P(-.113f,1.373f,.106f),180,1.109f,.274f,"5e4737",1.817f,.227f);
                 var c=b+Y*1.156f+Z*.064f;
                 y.Hoop(c,X*.199f,Z*.124f,.018f,"645331",12,5);

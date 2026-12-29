@@ -7,7 +7,7 @@ S='Slide'; F='Frame'; M='Magazine'; T='Trigger'; R='Round'
 PIVOTS={
     F:(0,0,0), S:(0,-35,62), M:(0,-5.4,-17), R:(0,7.8,41.5), T:(0,39,29),
     'Muzzle':(0,144.1,65),'MagWell':(0,-5.4,-17),'Offhand':(0,21,0),
-    'Ejection':(13.9,18,69),'Grip':(0,0,0),'Sight':(0,122,83.8),'RearSight':(0,-39.5,83.8),
+    'Ejection':(13.9,18,69),'Grip':(0,0,0),'Sight':(0,-10.75,95.8),'RearSight':(0,-26,95.8),
     'BoltRelease':(-16.4,2,37.2),'SlidePull':(0,-33.5,67),'MagRelease':(-17.6,16.2,15),
     'TriggerTip':(0,35.3,4.8),'MagBase':(0,-18.6,-78.9)
 }
@@ -99,6 +99,27 @@ def sights(detail):
     slab('Sights | luminous front blade',3.92,[(116.0,78.6),(126.6,78.6),(125.5,85.7),(116,85.7)],'rail',S,.31,2)
     cyl('Sights | front inlay','y',(0,115.84,83.8),1.47,.42,'shadow',S,14)
     cyl('Sights | front phosphor','y',(0,115.58,83.8),1.1,.24,'lamp',S,14)
+
+    # A compact enclosed emitter. Keep the glass and dot in the stereo shader.
+    # The iron blade clears the bottom of the optic at an ordinary firing pose.
+    slab('R2 | keyed mounting plate',28.4,[(-30.2,77.4),(-29,76.7),(-3.1,76.7),(-2.1,80.7),(-3.2,82.2),(-28.7,82.2)],'shadow',S,.49,2)
+    slab('R2 | battery pod',30.4,[(-29.4,81.3),(-3.2,81.3),(-3.2,86.6),(-18.1,86.6),(-28.7,85.35)],'rail',S,.78,2,edge='edge2')
+    outer=[(-14.7,84.32),(14.7,84.32),(16.25,87.65),(16.25,99.8),(15.24,103.65),(12.12,106.8),(6,107.93),(-6,107.93),(-12.12,106.8),(-15.24,103.65),(-16.25,99.8),(-16.25,87.65)]
+    inner=[(-11.38,87.15),(11.38,87.15),(13.35,88.92),(13.35,99.44),(12.32,102.2),(10.34,103.95),(5.12,104.66),(-5.12,104.66),(-10.34,103.95),(-12.32,102.2),(-13.35,99.44),(-13.35,88.92)]
+    ring('R2 | curved impact shroud','y',-24.45,-3.3,outer,inner,'slide',S,.56,2,edge='edge2')
+    clear=[(x*.943,95.8+(z-95.8)*.930) for x,z in inner]
+    ring('R2 | coated lens seat','y',-13.75,-9.58,inner,clear,'optical',S,.143,1)
+    if detail:
+        for n in (-1,1):
+            block('R2 | ridged gasket',(n*15.22,-16.38,84.05),(.86,21.31,3.28),'shadow',S,.25)
+            for j in range(5):
+                block('R2 | grips',(n*15.61,-22.58+j*2.97,84.1),(.47,.93,2.49),'grip',S,.19)
+            cyl('R2 | emitter control','y',(n*8.365,-29.28,83.39),2.03,.84,'rail',S,14,.15)
+            block('R2 | dimmer mark',(n*8.365,-29.77,83.39),(2.18,.16,.4),'white',S)
+        block('R2 | brighter mark',(8.365,-29.77,83.39),(.4,.16,2.18),'white',S)
+        socket_screw('R2 | recessed trim','x',(16.35,-14.3,92.2),3.06,.79,'steel',S,14,'flat')
+        socket_screw('R2 | elevation','z',(0,-16,107.96),3.21,.63,'shadow',S,14,'flat')
+        glyph('R2 | series', 'R2',(-16.34,-13.7,93.31),5.44,'left','submark',S)
 
 def lower(detail):
     # Hollow backstrap with taper and a flared heel. The magazine fits inside it.

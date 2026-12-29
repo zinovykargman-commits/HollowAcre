@@ -4,7 +4,8 @@ here=pathlib.Path(__file__).resolve().parent
 sys.path.insert(0,str(here))
 from acre_mesh import export
 art=here.parent/'HollowAcre'/'Assets'/'HollowAcre'/'Resources'
-for name in ['Pistol','Carbine']:
+pistol_only = '--pistol-only' in sys.argv
+for name in (['Pistol'] if pistol_only else ['Pistol','Carbine']):
     bpy.ops.wm.open_mainfile(filepath=str(here.parent/'ArmsArt'/(name+'.blend')),load_ui=False,use_scripts=False)
     scene=bpy.context.scene
     coords=json.loads(scene['anchors'])
@@ -23,6 +24,7 @@ for name in ['Pistol','Carbine']:
             red.ratio=.39
     bpy.context.view_layer.update()
     export(art/'Arms'/('World'+name+'.bytes'),coords)
+if pistol_only: sys.exit(0)
 bpy.ops.wm.open_mainfile(filepath=str(here/'Specimen3199.blend'),load_ui=False,use_scripts=False)
 bones=bpy.data.armatures[0].bones
 coords={'Skin':(0,0,0)}
