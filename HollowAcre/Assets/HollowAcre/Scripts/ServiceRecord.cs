@@ -25,6 +25,8 @@ public sealed class ServiceRecord {
         if(w.phase!=Phase.Success)return w.deep?"Use a running pump to draw the pack off the return route.":"Stop firing at the stagger to buy reload time.";
         if(!w.deep&&w.AdultDown)return "Next run, leave it alive and use the pen after the third nest.";
         if(!w.deep&&w.escapedEggs>0)return "Next run, freeze a tapping egg before it hatches.";
+        if(w.deep&&w.kicked!=0)return "Lift your hand at the amber pulse, then finish on green.";
+        if(w.deep&&w.balanced==3)return "Both pumps started quietly. No pressure knocks.";
         if(w.deep&&w.vents==0)return "Run the starter again to draw the pack toward the pump.";
         if(w.downMask!=0)return "Next run, bring the whole crew back without a down.";
         if(!Clean(w))return "Next run, bring the crew back without a resupply.";

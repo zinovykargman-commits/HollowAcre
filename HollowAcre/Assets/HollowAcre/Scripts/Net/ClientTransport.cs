@@ -54,6 +54,15 @@ namespace HollowAcre.Net
             if (old != null) { try { old.Close(); } catch (Exception) { } }
         }
 
+        // A sentinel local to this outgoing queue. It is never sent over the
+        // wire. The writer closes its socket only after writing the final
+        // ordered snapshot. No join, I/O or timeout on the rendering thread.
+        private static readonly byte[] EndSend = new byte[5];
+        internal void CloseAfterDrain()
+        {
+            if(reason==null && !outgoing.Enqueue(EndSend))Close("Disconnected.");
+        }
+
         internal void Send(byte[] frame)
         {
             if (reason==null && !outgoing.Enqueue(frame)) Close("Network busy. Rejoin the room.");
@@ -168,6 +177,12 @@ namespace HollowAcre.Net
                         next=now+1.5;
                     }
                     byte[] frame=outgoing.Take(500);
+                    if (Object.ReferenceEquals(frame,EndSend))
+                    {
+                        stream.Flush();
+                        Close("Disconnected.");
+                        return;
+                    }
                     if (frame!=null) stream.Write(frame,0,frame.Length);
                 }
             }

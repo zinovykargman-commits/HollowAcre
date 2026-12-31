@@ -329,7 +329,8 @@ public sealed partial class Soundscape {
         case BehaviourState.Retch:
             Voiceline(i,"rattle",point,.776f,.768f,27);break;
         case BehaviourState.Breakout:
-            Voiceline(i,"beastBreak",point,.801f,pitch*.936f,33);
+            Play("hoofPlant",b.pos+Vector3.up*.117f,.419f,pitch*.886f,23);
+            Voiceline(i,"beastBreak",point,.788f,pitch*.936f,33);
             nextRush[0]=clock+5.82f;break;
         case BehaviourState.Stun:
             Voiceline(i,"beastStun",point,.885f,pitch*.962f,28);break;

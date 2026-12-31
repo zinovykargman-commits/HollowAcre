@@ -31,6 +31,8 @@ public sealed class ShiftRadio {
     int last=-1,talker=-1;
     float left,prior,inspect;
     bool echoed,covered;
+    float heardAt=-100;
+    int copySource=-1;
     public ShiftRadio(Transform root){
         voice=Node("Shift / mask",root).gameObject.AddComponent<AudioSource>();
         voice.playOnAwake=false;voice.priority=24;voice.dopplerLevel=0;
@@ -48,6 +50,7 @@ public sealed class ShiftRadio {
 #endif
     public void Reset(){
         words="";voice.Stop();last=talker=-1;left=prior=inspect=0;echoed=covered=false;
+        heardAt=-100;copySource=-1;
         said[0]=said[1]=0;total=0;
         for(int j=0;j<2;j++)helped[j]=called[j]=-200;
     }
@@ -69,8 +72,24 @@ public sealed class ShiftRadio {
         if(w.phase!=Phase.Field||interrupted){
             voice.Stop();words="";talker=-1;left=-.09f;return;
         }
+        if(copySource>=0&&(!w.Calling(copySource)||w.answeringAt!=heardAt)){
+            voice.Stop();left=-.12f;copySource=-1;words="";
+        }
+        if(w.listener>=0&&heardAt!=w.answeringAt&&w.time-w.answeringAt<1.78f){
+            var animal=w.beings[w.listener];var p=animal.pos+Vector3.up*.366f;
+            int j=w.borrowed;
+            int key=j*5+2;
+            if((ear-p).sqrMagnitude<13.25f*13.25f&&clips[key]){
+                copySource=w.listener;heardAt=w.answeringAt;echoed=true;
+                float age=Max(0,w.time-heardAt);
+                voice.Stop();voice.transform.position=p;voice.clip=clips[key];
+                voice.pitch=.953f;voice.volume=.85f;voice.time=Min(age*.953f,voice.clip.length-.027f);
+                voice.Play();talker=-1;total++;inspect=0;
+                words="[ ? ]   "+text[key];left=(voice.clip.length-voice.time)/.953f;
+            }
+        }
         left-=dt;
-        if(left<=0)words="";
+        if(left<=0){words="";copySource=-1;}
         if(left>0){
             if(talker>=0)voice.transform.position=men[talker].face.position;
             var to=voice.transform.position;

@@ -20,6 +20,8 @@ public sealed partial class LowWater {
     }
     public void Pressure(Mission w,int k){
         crossFeed[k]=LineSag(w,k);
+        priming[k]=w.Cold(k)?0:w.Cushioned(k)?2:w.Knocked(k)?3:w.Surging(k)?1:0;
+        eased[k]=Clamp01(w.relax[k]/.207f);
         float age=w.time-w.ventAt[k];
         relief[k]=w.ventHold[k];
         if(age>=0&&age<5.5f&&revent[k]!=w.ventAt[k]){

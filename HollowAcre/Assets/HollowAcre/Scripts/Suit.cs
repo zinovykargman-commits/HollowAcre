@@ -72,6 +72,7 @@ public class Suit {
     public Vector3 holster=>pelvis+Quaternion.Euler(0,chestYaw,0)*new Vector3(.296f*core.localScale.x,.029f*core.localScale.y,.12f*core.localScale.x);
     public float leftReach=1,rightReach=1;
     public bool footstep;
+    public int signalHand=-1;
     readonly Transform shadow,seal;
     readonly Transform[] watch=new Transform[4];
     readonly Transform vital;
@@ -288,7 +289,7 @@ public class Suit {
             float close=main||across?1:Mathf.Lerp(.148f,1,press==0&&hold?1:press);
             float flex=across?.98f:Mathf.Max(finger,trigger?.89f:main?0:.124f);
             if(collapse>0){close=Mathf.Lerp(close,.272f,collapse);flex=Mathf.Lerp(flex,.199f,collapse);}
-            if(fingersNow)gloves[i].Pose(p,main,across,close,flex,accumulated);
+            if(fingersNow)gloves[i].Pose(p,main,across,close,flex,accumulated,i==signalHand);
             if(Brace!=null)hand.position+=Brace(i,hand,gloves[i],dt);
             Vector3 shoulder=core.TransformPoint(s*.219f,.406f,-.015f);
             Vector3 wrist=cuffs[i].position;

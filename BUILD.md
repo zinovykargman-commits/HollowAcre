@@ -81,4 +81,23 @@ Rebuild after the bake. Look for both **HA_BAKE** lines in the player log to con
 
 Compile the Windows art generators separately with the .NET Framework C# compiler and **/r:System.Drawing.dll**. **Survey.cs**, **Canopy.cs** and **Thicket.cs** each take the path to their own output PNG as the first argument. Run **Survey.exe Survey.png** for the farm board and **Survey.exe Spillway.png deep** for the station board, using the respective output paths under **Resources/Art**. **FieldKit.cs** takes three paths in order, **FieldKit.png**, the project’s font directory and **Workshop.png**. The generated textures are already in the project.
 
+## Dead Air checks
+
+In the desktop QA player, set **ACRE_SHOTS** to the destination for each test. Use a fresh process per option. Look for a final **failed=0** in its player log.
+
+| Argument | Coverage |
+| --- | --- |
+| `-noteproof` | All six sites, copy, interruption, loss, archive and playback. Uses a temporary in-memory collection. |
+| `-signalproof` | Both hands, cancellation, throw, floor contact, expiry and creature response. |
+| `-windrun -rushes` | The cryo timer, abandoned pull, delayed start, power queue and simulated authority transfer. |
+| `-paddockrun -discipline -rushes` | A controlled stagger, reload, physical fall and recovery seal. Omit `-discipline` for continuous fire. Add `-single` for the isolated hit check. |
+| `-spillrun -rushes` | West intake, including the loud pressure branch. Add `-feather` for the quiet start. |
+| `-reliefrun -answer -rushes` | An assisted rescue with a listening crab. Add `-ignore` to leave its call uninterrupted. |
+| `-wardrun -rushes` | Physical key contact at the workshop recorder. |
+| `-fuserun -rushes` | A tracked throw in the yard. Add `-wet` to move to the spillway. |
+
+For the four-client escort handoff scenario, set **ACRE_GEAR**, **ACRE_AID**, **ACRE_HANDOVER**, **ACRE_TOW**, **ACRE_TREAT**, **ACRE_LOW**, **ACRE_ESCAPE**, **ACRE_BATCH** and **ACRE_ROTATE** to `1`. Set **ACRE_FEATHER** to `1` on all clients for a shared quiet start. Leave it unset for the grille reaction. Both variants have the departing leader leave immediately after the second dressing. Inspect **HA_MULTI_END** on all four clients and **HA_SHARED** on the three remaining clients in the quiet variant.
+
+The runs use simulated controller movement. Some set up actors in advance, suppress unrelated spawns or supply aim assistance. They check the interaction and simulation in repeatable conditions. The `-rushes` option saves stills instead of a full capture. All QA entry points are excluded from the release APK.
+
 See the [art, sound and license credits](LICENSE.md).

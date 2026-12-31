@@ -103,16 +103,20 @@ public sealed class Readout {
             contrast[i].gameObject.SetActive(false);
         }
     }
+    float promptScale=1;
     void Alert(int i,string s){
         var tx=alerts[i];var back=contrast[i];
-        if(tx.text==s)return;
+        float emphasis=i==1?promptScale:1;
+        bool changed=i==1&&Mathf.Abs(tx.transform.localScale.x-emphasis)>.001f;
+        if(tx.text==s&&!changed)return;
+        if(changed)tx.transform.localScale=Vector3.one*emphasis;
         tx.text=s;
         bool visible=!string.IsNullOrEmpty(s);
         if(back.gameObject.activeSelf!=visible)back.gameObject.SetActive(visible);
         if(!visible)return;
         float width=alertRenderers[i].localBounds.size.x;
         if(width<.01f)width=s.Length*(i<2?.018f:.0158f);
-        back.localScale=new Vector3(width*1.143f+.063f,bandHeight[i],1);
+        back.localScale=new Vector3(width*1.143f*emphasis+.063f,bandHeight[i]*emphasis,1);
     }
     public void Show(string line,float sec=2.27f){text=line;hold=sec;}
     public void DemonstrateGrip(){gripHint=2.7f;next=0;}
@@ -157,7 +161,7 @@ public sealed class Readout {
         armoryHint+=dt;
         var watchHand=gun.inHand&&gun.leftHanded?p.right:p.left;
         var watchRotation=gun.inHand&&gun.leftHanded?p.rightRot:p.leftRot;
-        bool raised=field&&!down&&use<0&&Vector3.Distance(p.head,watchHand)<.66f&&watchHand.y>p.head.y-.269f
+        bool raised=field&&!down&&!pilot.l.reserved&&!pilot.r.reserved&&use<0&&Vector3.Distance(p.head,watchHand)<.66f&&watchHand.y>p.head.y-.269f
             &&Vector3.Dot(p.headRot*Z,(watchHand-p.head).normalized)>.791f&&!gun.handling;
         raise=raised?Mathf.Min(.19f,raise+dt):0;
         bool inspect=raise>=.132f;
@@ -172,6 +176,7 @@ public sealed class Readout {
         }
         if(use!=visibleTask||physical!=inContact){next=0;visibleTask=use;inContact=physical;}
         next-=dt;if(next>0&&hold<.021f&&(field||brief||message.text==help))return;next=.071f;
+        promptScale=1;
         string l="",m="",b="",footer="";
         if(field){
             if(inspect){
@@ -253,6 +258,7 @@ public sealed class Readout {
             if(pilot.tips&&use<0&&!inspect&&l.Length==0&&hold<=0&&w.time>7.57f&&w.time<11.27f&&m.Length==0&&b.Length==0)b="Raise your free hand for the map";
             if(subtitles&&!string.IsNullOrEmpty(call))footer=call;
             if(!down){
+                string rescueHeader=l.StartsWith("DOWN    /")?l:null;
                 for(int n=0;n<w.beings.Length;n++){
                     var threat=w.beings[n];
                     if(!threat.Alive||(!threat.Hostile&&threat.state!=BehaviourState.Watch&&threat.state!=BehaviourState.Investigate&&threat.state!=BehaviourState.Recover))continue;
@@ -284,6 +290,25 @@ public sealed class Readout {
                     else if(use>=13)m=b="";
                     else if(use>=9&&use<13&&!w.Towed(use-9)){m="REVIVING    0"+(use-8);b="";}
                 }
+                if(!w.deep&&use==w.TimedNest&&!w.Cold(use)&&!inspect&&rescueHeader==null){
+                    if(w.Timing&&!(w.blackout&&w.powered>=0&&w.powered!=use&&w.powered<3)){
+                        b=w.Latched?"AUTO FREEZE   /   "+Mathf.RoundToInt(100*fraction)+"%":"AUTO START IN   "+Mathf.CeilToInt(w.timerAt-w.time)+" S   /   MOVE CLEAR";
+                    }else if(!w.Timing&&w.time>=clearUntil&&fraction<.015f&&pilot.tips){
+                        b="Press the top or hold X    /    Pull yellow bar for delay";
+                    }
+                }
+                if(w.deep&&use>=0&&use<2&&!w.Cold(use)){
+                    if(w.Surging(use)){
+                        m=(w.sharedStart&(1<<use))!=0?"ALL RELEASE FOR QUIET START":"RELEASE FOR A QUIET START";b="";promptScale=1.49f;
+                    }else if(w.Cushioned(use)){
+                        m=working?"":"PRESS AGAIN    /    QUIET START";b="";promptScale=1.38f;
+                    }else if(w.Knocked(use)){
+                        m=use==0?"WEST GRILLE    /    HOLD TO FINISH":"EAST GRILLE    /    HOLD TO FINISH";b="";promptScale=1.27f;
+                    }else if(pilot.tips&&fraction>.019f){
+                        m="WATCH THE NEEDLE";b="";promptScale=1.36f;
+                    }
+                }
+                if(rescueHeader!=null)l=rescueHeader;
                 if(w.deep&&w.boarded==3){
                     if(!Tasks.InsideLift(p)&&GroundDistance(LowWater.Exit,p.root)<5.28f){
                         m=p.root.z> -19.26f?"STEP CLEAR OF THE DOOR":"MOVE INSIDE THE LIFT";
@@ -306,7 +331,8 @@ public sealed class Readout {
         // Keep instructions above the hardware. The lower line crosses
         // cabinet legends when looking down at a control at arm's length.
         if(field&&use>=0&&use<=3&&!w.deep&&!down){
-            if(working&&!(use==3&&w.AdultDown)){b="";}
+            if(use==w.TimedNest&&b.Length>0&&!l.StartsWith("DOWN")&&(w.Timing||!working&&fraction<.015f)){l=b;b="";}
+            else if(working&&!(use==3&&w.AdultDown)){b="";}
             else if(b.Length>0&&m.Length==0){m=b;b="";}
         }
         if(field&&use>=13&&m.Length>0&&pilot.tips&&!working){m="GRIP EGG    /    HOLD X TO FREEZE";b="";}

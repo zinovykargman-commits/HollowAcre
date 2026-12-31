@@ -14,7 +14,7 @@ public sealed class Clutch {
     public int source=-1,strain;
 }
 [Serializable]
-public sealed class Mission {
+public sealed partial class Mission {
     public Phase phase;
     public int run,ice,lure,loss,present;
     public float time,gate,extraction,noiseUntil;
@@ -72,7 +72,7 @@ public sealed class Mission {
     public static int Bits(int mask)=>((mask&1)!=0?1:0)+((mask&2)!=0?1:0)+((mask&4)!=0?1:0)+((mask&8)!=0?1:0);
     public bool Cold(int i)=>(ice&(1<<i))!=0;
     public void BeginField(){
-        phase=Phase.Field;time=0;spawnTime=21;searchAt=15;patience=20;
+        phase=Phase.Field;time=0;tape=FieldArchive.Choose(deep);spawnTime=21;searchAt=15;patience=20;
         if(deep){
             for(int i=0;i<2;i++)evac[i]=LowWater.Workers[i];
             SurgeonPack.Begin(this);return;
@@ -291,9 +291,11 @@ public partial class Simulation {
         }
         if(w.present==0)return;
         for(int i=0;i<4;i++){
+            w.signals[i].Step(w,dt,i,team[i]);
             w.ammoWait[i]=Max(0,w.ammoWait[i]-dt);
             w.protect[i]=Max(0,w.protect[i]-dt);
         }
+        BeaconTick(dt);
         TaskTick(dt);
         if(w.Complete)return;
         if(w.deep)surgeons.Step(w,team,grid,dt);
@@ -358,6 +360,9 @@ public partial class Simulation {
     }
     void FarmTasks(float dt){
         var w=state;
+        // A wound timer takes a free switch. In Blackout it still waits
+        // behind a live operator. It cannot stack a second operator's bonus.
+        if(w.Latched&&claims[w.TimedNest]==0)claims[w.TimedNest]=1;
         if(w.blackout){
             // A held switch keeps priority. Transfer only on release, disconnect, or a full freeze.
             if(w.powered<0||w.powered>2||claims[w.powered]==0||w.Cold(w.powered)){
@@ -585,7 +590,7 @@ public partial class Simulation {
                 Vector3 cross=Vector3.Cross(Vector3.up,forward);
                 float sign=f.hitSide<-.1f?1:f.hitSide>.1f?-1:(w.stuns+w.run)%2==0?1:-1;
                 float push=Clamp(GroundDistance(team[i].root,f.pos)-1.39f,0,3.5f);
-                w.breakGoal=f.pos+forward*push+cross*(sign*1.58f);
+                f.driveSide=sign;w.breakGoal=f.pos+forward*push+cross*(sign*1.81f);
                 w.staggerAfter=w.time+2.12f;
                 f.victim=i;f.gaze=team[i].head;f.speed=0;
                 f.Enter(BehaviourState.Breakout);pathTime[0]=0;
@@ -593,7 +598,8 @@ public partial class Simulation {
         }else if(target==0&&f.state!=BehaviourState.Breakout&&w.lure==0&&w.time>=w.staggerAfter){
             // Stagger in bursts without resetting damage or creating invulnerability.
             if(FloorToInt((Mission.AdultLife-previousHp)/106f)<FloorToInt((Mission.AdultLife-f.hp)/106f)){
-                f.Enter(BehaviourState.Stun);w.stuns++;w.staggerLife=f.hp;
+                f.Enter(BehaviourState.Stun);f.staggerSpan=w.blackout?2.04f:w.Count==1?3.39f:2.64f;
+                w.stuns++;w.staggerLife=f.hp;
             }else if(f.state==BehaviourState.Listen||f.state==BehaviourState.Stalk)f.Enter(BehaviourState.Chase);
         }
         return target;
@@ -716,6 +722,7 @@ public partial class Simulation {
     void Enemy(int n,float dt){
         var w=state;Creature f=w.beings[n];if(f.state==BehaviourState.Inactive)return;
         bool adult=n==0;
+        if(adult&&w.distracted>=0&&f.state!=BehaviourState.Investigate)w.distracted=-1;
         // A lone operator has to find a chest magazine and close the action
         // without cover. Preserve full squad and Blackout pressure.
         bool solo=!w.blackout&&w.Count==1;
@@ -744,6 +751,7 @@ public partial class Simulation {
         int who=Target(n,out float range,out bool visible,out bool detected);
         if(who<0)return;
         var player=team[who];
+        if(adult&&FireTrail(f,range,visible,dt))return;
         if(adult){
             bool newSound=w.noiseUntil>w.time&&w.noiseUntil>heardUntil+.001f;
             if(newSound)heardUntil=w.noiseUntil;
@@ -763,18 +771,18 @@ public partial class Simulation {
         float span=adult?1.986f:1.212f;
         if(f.state==BehaviourState.Stun){
             f.speed=0;if(visible&&detected)f.gaze=player.head;
-            if(f.age>(w.blackout?2.04f:solo?3.39f:2.64f)){f.Enter(BehaviourState.Chase);w.alert=Max(w.alert,7);}
+            if(f.age>(f.staggerSpan>1.67f?f.staggerSpan:w.blackout?2.04f:solo?3.39f:2.64f)){f.Enter(BehaviourState.Chase);w.alert=Max(w.alert,7);}
             return;
         }
         if(adult&&f.state==BehaviourState.Breakout){
             // No contact damage in this state. The regular, audible windup
             // remains mandatory even when a teammate is very close.
-            if(f.age<.317f){f.speed=0;Steer(f,w.breakGoal,118,dt);return;}
-            if(f.age>1.236f||GroundDistance(f.pos,w.breakGoal)<.32f||
+            if(f.age<Creature.PushOff){f.speed=0;Steer(f,w.breakGoal,118,dt);return;}
+            if(f.age>1.39f||GroundDistance(f.pos,w.breakGoal)<.32f||
                 (visible&&range<1.84f&&Vector3.Dot(Flat(player.root-f.pos),Flat(w.breakGoal-f.pos))>0)){
                 f.Enter(BehaviourState.Chase);pathTime[0]=0;w.alert=Max(w.alert,7);
             }else{
-                Run(0,w.breakGoal,w.blackout?4.96f:4.39f,dt);
+                Run(0,w.breakGoal,w.blackout?5.27f:4.73f,dt);
                 if(visible&&detected)f.gaze=player.head;
             }
             return;

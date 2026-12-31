@@ -224,8 +224,8 @@ internal sealed class HitFluid {
         float t=R();
         if(green)return bright?new Color32((byte)(43+146*t*t),(byte)(137+113*t),(byte)(19+33*R()),255):
             new Color32((byte)(65+58*t),(byte)(136+79*t),(byte)(18+16*t),255);
-        return bright?new Color32((byte)(154+99*t),(byte)(7+27*t),(byte)(11+22*R()),255):
-            new Color32((byte)(126+59*t),(byte)(7+11*t),(byte)(9+11*t),255);
+        return bright?new Color32((byte)(104+104*t),(byte)(4+12*t),(byte)(8+17*R()),255):
+            new Color32((byte)(85+63*t),(byte)(4+8*t),(byte)(8+11*t),255);
     }
     Vector3 Entry(Creature f,int i,bool fatal,Specimen actor){
         if(green){
@@ -356,7 +356,7 @@ internal sealed class HitFluid {
         #if ACRE_QA
         Bursts++;if(fatal)Deaths++;
         #endif
-        float size=(big?1.18f:green?.892f:.802f)*(fatal?1.409f:1);
+        float size=(big?1.046f:green?.892f:.772f)*(fatal?green?1.409f:1.258f:1);
         var x=Side(dir);var y=Vector3.Cross(dir,x);
         int count=fatal?(reduced?29:43):(reduced?14:21);
         for(int i=0;i<count;i++){
@@ -373,7 +373,7 @@ internal sealed class HitFluid {
             // distribution of smaller droplets. Mist carries the initial volume.
             float diameter=i%9==1?.0221f+mass*.0097f:.0049f+.0159f*mass*mass;
             drops[next]=new Drop{p=start,from=start,v=velocity,remaining=1.71f,test=R()*.047f,
-                radius=size*diameter,seed=R()*9,stick=i%3==0||fatal&&i%5==1,tint=Pigment(true)};
+                radius=size*diameter*(green?1:i%7==2?.916f:.6f),seed=R()*9,stick=i%3==0||fatal&&i%5==1,tint=Pigment(true)};
             next=(next+1)%drops.Length;
         }
         int plumes=fatal?4:2;

@@ -12,6 +12,7 @@ Shader "Acre/Surgeon" {
  #pragma target 3.5
  #pragma multi_compile_instancing
  #include "UnityCG.cginc"
+ #include "Signal.cginc"
  #include "BeamCut.cginc"
 
  sampler2D _Crust;
@@ -107,7 +108,8 @@ Shader "Acre/Surgeon" {
     half lamp=beam*_EyeLamp.w*clear*2.273/(1.+sq*.064);
     half front=saturate(.116+.884*dot(N,L));
     half3 light=i.bounce+half3(.975,.967,.916)*lamp*front;
-    float3 shot=p-_ShotPosition.xyz;
+    light+=SignalIrradiance(p,N)*(1.-_LastSight);
+   float3 shot=p-_ShotPosition.xyz;
     light+=half3(1.,.421,.125)*min(2.516,_ShotPosition.w/(.115+dot(shot,shot)))*(1.-_LastSight);
     half wet=saturate(.28+.677*hard+(pits.r-.5)*.884-.18*layer);
     half glint=pow(saturate(dot(N,normalize(V+L))),lerp(46.,132.,wet));

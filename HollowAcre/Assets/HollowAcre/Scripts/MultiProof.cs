@@ -33,7 +33,7 @@ public partial class Operation {
     // Mirror a human letting go of X as they move to another switch.
     // One continuous press intentionally remains attached to its first use.
     void ReleaseBetweenTargets(){
-        if(!pilot.l.first||xIntent<0)return;
+        if(!pilot.l.first||xIntent<0||xIntent==24)return;
         if(!Tasks.Available(xIntent,world,Slot)||!Tasks.Reach(Tasks.Spot(xIntent,world,team),pilot.p,xIntent))
             pilot.l.first=false;
     }
@@ -69,6 +69,7 @@ public partial class Operation {
                     Check(sound.command.isPlaying&&sound.command.clip.name==(deep?"briefDeep":"brief"),"other recording plays");
                     Check(world.trapped==false&&world.ice==0&&world.aided==0&&world.boarded==0&&world.fixtures==0,"objectives and switches reset");
                     Check(world.saved[0]==0&&world.bleed[1]==0&&world.proneMask==0&&world.health[1]==100,"no casualty carries over");
+                    Check(world.decoded==-1&&world.signals[2].mode==0&&!world.marks[2].Visible(world.time)&&world.kicked==0&&world.balanced==0,"new deployment resets consumables and devices");
                     Debug.Log("HA_ROTATE briefing "+world.Title+" run "+world.run);
                 }
                 if(Leader&&now-phase>1.75f&&world.time<36)world.time=40.54f;
@@ -166,6 +167,8 @@ public partial class Operation {
         bool deep=Environment.GetEnvironmentVariable("ACRE_LOW")=="1";
         bool dragging=Environment.GetEnvironmentVariable("ACRE_TOW")=="1",pulled=false;
         float offset=dragging?2.34f:0;
+        bool fieldGear=Environment.GetEnvironmentVariable("ACRE_GEAR")=="1";
+        bool feather=Environment.GetEnvironmentVariable("ACRE_FEATHER")=="1",quietView=false;
         bool migration=Environment.GetEnvironmentVariable("ACRE_HANDOVER")=="1",inherited=false;
         int startCount=migration?4:3,mask=(1<<startCount)-1;
         bool exitsMidEscort=deep&&migration&&Environment.GetEnvironmentVariable("ACRE_ESCAPE")=="1";
@@ -227,6 +230,8 @@ public partial class Operation {
                 }else if(world.phase==Phase.Field){
                     if(!onsite){onsite=true;phaseAt=wall;DrawFromHip(Slot==1);Check(ready&&briefed,"ready and briefed");Check(world.blackout==(Environment.GetEnvironmentVariable("ACRE_BLACKOUT")=="1"),"shared conditions");}
                     float raw=wall-phaseAt,t=fixture&&raw>10.96f?raw-4.16f:raw;
+                    bool gearWindow=fieldGear&&raw>=6.8f&&raw<15.887f;
+                    if(fieldGear&&raw>=15.887f)t-=9.087f;
                     bool switchTest=fixture&&raw>=6.8f&&raw<=10.96f;
                     bool handoff=migration&&(!exitsMidEscort||world.aided==3);
                     if(t<13.2f+offset&&Leader&&deep&&rescue)for(int q=0;q<4;q++)world.protect[q]=2;
@@ -298,6 +303,8 @@ public partial class Operation {
                             Check(looseMask==mask,"drops replicated for all players");
                             Check(recoveredMask==mask&&gun.inHand,"recoveries replicated for all players");
                         }
+                    }else if(gearWindow){
+                        RoomKit(raw-6.8f);
                     }else if(switchTest){
                         if(Leader)for(int q=0;q<4;q++)world.protect[q]=2;
                         if(Slot==2){
@@ -379,6 +386,11 @@ public partial class Operation {
                         if(handoff&&!inherited){
                             inherited=true;
                             Check(world.run>0&&world.present==14&&net.HostId>0&&net.PlayerCount==3,"new leader keeps station");
+                            if(fieldGear){
+                                Check(world.decoded==world.tape&&world.reader==2&&world.marks[2].seen==12,"tape and acknowledgement survive handoff");
+                                Check(world.signals[2].mode==0&&world.spareSignal<0,"one spare issued under migration");
+                                Check(feather?world.balanced==3&&world.kicked==0:world.kicked==3,"both starters retained across handoff");
+                            }
                         }
                         int member=Slot-(handoff?1:0);
                         int side=exitsMidEscort&&world.aided!=3?(Slot==0?0:1):member%2;
@@ -387,7 +399,10 @@ public partial class Operation {
                             if(world.Cold(side))side=1-side;
                             var p=LowWater.Pumps[side];
                             Position(p-Z*1.078f+X*(member==2?.618f:0),p);
-                            pilot.l.first=true;
+                            pilot.l.first=!(feather&&world.Surging(side)&&world.chill[side]>.397f);
+                            if(feather&&!quietView&&world.Cushioned(side)){
+                                quietView=true;Cap("shared-release",true);
+                            }
                             if(!frozen&&world.chill[side]>.32f){Cap("shared-pump",true);frozen=true;}
                         }else if(world.aided!=3){
                             if(!exitsMidEscort&&(world.aided&(1<<side))!=0)side=1-side;
@@ -464,6 +479,11 @@ public partial class Operation {
                         finish=wall;success=true;
                         Check(world.deep==deep&&world.phase==Phase.Success&&(deep?world.boarded==3&&world.aided==3&&world.pumps==3:world.trapped&&world.ice==7),"synchronized success");
                         Check(world.fired[0]>0&&world.fired[1]>0&&world.fired[2]>0&&(!migration||world.fired[3]>0&&inherited),"shots attributed to all players");
+                        if(feather){
+                            Check(quietView&&world.balanced==3&&world.kicked==0&&world.sharedStart!=0,"released both starters, including shared panel");
+                            Debug.Log($"HA_SHARED quiet={world.balanced} kicked={world.kicked} shared={world.sharedStart} observed={quietView}");
+                        }
+                        if(fieldGear)Check(copiedCheck&&FieldArchive.Saved(world.tape),"team archive retained at exit");
                         if(fixture)Check(observed&&reset,"both switch transitions observed");
                         if(pressureTest)Check(Slot==1?treated:sawWrap,"contact or dressing observed over network");
                         Check(migration?menu.record.seconds==0:menu.record.improved,"record eligibility follows roster");

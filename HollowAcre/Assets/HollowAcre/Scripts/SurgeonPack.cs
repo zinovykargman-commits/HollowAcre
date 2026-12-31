@@ -6,7 +6,7 @@ using static HollowAcre.Art;
 namespace HollowAcre {
 // The room leader alone resolves movement, perception, attacks and shots. None of
 // the pack's local pathfinding or rendering data has to cross the room socket.
-public sealed class SurgeonPack {
+public sealed partial class SurgeonPack {
     static readonly Vector3 Y=Vector3.up,Z=Vector3.forward;
     // The grating is live even with the leaves folded. The floor solver
     // reserves space for a full bent leg and the open scythe, on all three
@@ -261,7 +261,7 @@ public sealed class SurgeonPack {
         if((w.aided&~w.boarded)==0||w.time-m.lastSeen<.574f)return false;
         int choice=-1;float nearest=99;
         for(int j=0;j<2;j++){
-            if(w.time-stamp[j]>.259f||stamp[j]<=m.workerStep)continue;
+            if(w.Waiting(j)||w.time-stamp[j]>.259f||stamp[j]<=m.workerStep)continue;
             float gap=GroundDistance(f.pos,footfall[j]);
             if(gap>=nearest||gap>11.25f)continue;
             if(gap>4.11f&&!Visible(f.pos+Y*.36f,footfall[j]+Y*.734f))continue;
@@ -625,6 +625,7 @@ public sealed class SurgeonPack {
             return;
         }
         if(Rising(f)){Emerge(w,team,f,m,dt,alarm);return;}
+        if(Imitate(w,team,i,dt)||AvoidFire(w,f,i,dt))return;
         if(f.state==BehaviourState.Watch||f.state==BehaviourState.Withdraw){Feint(w,team,f,m,i,dt,hit);return;}
         if(f.state==BehaviourState.Retch){
             // The last animal is busy shearing a discarded work glove by the
@@ -813,7 +814,13 @@ public sealed class SurgeonPack {
                 if(s.state==BehaviourState.Stalk)mind[j].goal=Flat(s.gaze);
             }
         }
-        bool alarm=w.ice!=lastPump;lastPump=w.ice;
+        // The quick start has already called its animal. A quiet start
+        // leaves the existing patrol and its regular timetable untouched.
+        bool alarm=((w.ice^lastPump)&~(w.balanced|w.kicked))!=0;lastPump=w.ice;
+        for(int k=0;k<2;k++)if((w.rattle&(1<<k))!=0){
+            w.rattle&=~(1<<k);
+            WakeGrille(w,team,k);
+        }
         if(lastAid!=w.aided){
             lastAid=w.aided;
             // Keep the second half of the rescue from falling silent. Only
@@ -821,6 +828,7 @@ public sealed class SurgeonPack {
             if(w.aided==3&&w.boarded==0&&w.spawnTime<=0&&w.searchAt<w.time+36)
                 w.searchAt=Min(w.searchAt,w.time+(w.Count==1?5.87f:3.73f));
         }
+        HearOrder(w,team);
         ReadSteps(w,team,dt);
         Reinforce(w,team,alarm);
         for(int j=0;j<4;j++)Engage(w,team,grid,j,dt,alarm);

@@ -24,6 +24,7 @@ Shader "Acre/LowWater" {
    #pragma multi_compile_instancing
    #pragma target 3.5
    #include "UnityCG.cginc"
+ #include "Signal.cginc"
    samplerCUBE _Basin;
    sampler2D _FlowMap;
    sampler2D _Occluders;
@@ -189,7 +190,9 @@ Shader "Acre/LowWater" {
       colour+=half3(.032,.026,.013)*skim*wet*(night+lamp);
       colour+=half3(.147,.186,.178)*froth*(night+.91*lamp);
       coverage=lerp(coverage,1.,froth*.61);
-      half fog=saturate((dist-3.)*_Haze.w*.64);
+      UNITY_BRANCH if(_FuseA.w>0.)colour+=FuseGlint(p,n,v,_FuseA,.25)*(.51+.62*flow.x);
+      UNITY_BRANCH if(_FuseB.w>0.)colour+=FuseGlint(p,n,v,_FuseB,.75)*(.51+.62*flow.x);
+   half fog=saturate((dist-3.)*_Haze.w*.64);
       colour=lerp(colour,_Haze.rgb*night*coverage,fog);
       // The pump leaves low puddles in the slab joins, retaining reflected
       // emergency lamps after the column of water has dropped.

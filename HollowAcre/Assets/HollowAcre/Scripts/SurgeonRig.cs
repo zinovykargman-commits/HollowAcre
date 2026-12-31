@@ -309,6 +309,11 @@ internal sealed partial class SurgeonRig {
             pose.open=Clamp01(pose.open+.339f*SurgeonPose.Ease(0,.079f,beat)*(1-SurgeonPose.Ease(twoKnocks?.61f:1.707f,twoKnocks?.92f:2.05f,beat)));
             pose.cut=.188f*tap;
         }
+        if(f.copying&&f.state==BehaviourState.Listen){
+            float vowel=.5f+.5f*Sin(f.age*15.617f+1.441f*Sin(f.age*7.57f));
+            pose.open=Clamp01(.28f+.44f*vowel);
+            pose.cut+=.071f*vowel;
+        }
         bool reset=fresh||Vector3.Distance(prev,pose.origin)>1.32f;
         if(!last)carry=reset?Vector3.zero:Vector3.Lerp(carry,
             Vector3.ClampMagnitude((pose.center-shell.position)/Max(.001f,dt),5.1f),Damp(23,dt));

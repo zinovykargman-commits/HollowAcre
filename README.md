@@ -8,11 +8,11 @@ At Hollow Acre, a missing operator is calling from the barn. At the spillway, a 
 
 [**Download the Quest APK**](https://github.com/zinovykargman-commits/HollowAcre/releases/latest/download/HollowAcre.apk)  ·  [**Windows room server**](https://github.com/zinovykargman-commits/HollowAcre/releases/latest/download/HollowAcre-Server.zip)  ·  [USB installer for Windows](https://github.com/zinovykargman-commits/HollowAcre/releases/latest/download/HollowAcre-USB.exe)  ·  [Watch the in-engine preview](https://github.com/zinovykargman-commits/HollowAcre/releases/latest/download/HollowAcre-Preview.mp4)  ·  [Watch the 22-second range drill](https://github.com/zinovykargman-commits/HollowAcre/releases/latest/download/HollowAcre-Handling.mp4)
 
-**Use the 1.3.1 APK on every headset in the room.** The 1.3.0 Windows server still works. If your host is running 1.2 or earlier, extract the new server ZIP into a fresh folder.
+**Use the 1.4.0 APK on every headset in the room.** The 1.3.0 Windows server still works. If your host is running 1.2 or earlier, extract the new server ZIP into a fresh folder.
 
-[West intake · 24 s](https://github.com/zinovykargman-commits/HollowAcre/releases/download/v1.3.1/HollowAcre-WestIntake.mp4) · [Treat and escort Voss · 22 s](https://github.com/zinovykargman-commits/HollowAcre/releases/download/v1.3.1/HollowAcre-Relief.mp4) · [Paddock firefight · 11 s](https://github.com/zinovykargman-commits/HollowAcre/releases/download/v1.3.1/HollowAcre-Paddock.mp4)
+[**Dead Air · 1.4 gameplay**](https://github.com/zinovykargman-commits/HollowAcre/releases/download/v1.4.0/HollowAcre-DeadAir.mp4) · Earlier footage [West intake · 24 s](https://github.com/zinovykargman-commits/HollowAcre/releases/download/v1.3.1/HollowAcre-WestIntake.mp4) · [Treat and escort Voss · 22 s](https://github.com/zinovykargman-commits/HollowAcre/releases/download/v1.3.1/HollowAcre-Relief.mp4) · [Paddock firefight · 11 s](https://github.com/zinovykargman-commits/HollowAcre/releases/download/v1.3.1/HollowAcre-Paddock.mp4)
 
-These are single takes from the desktop player with staged starting positions and simulated controller inputs. The sound comes from the game.
+Dead Air cuts between first-person desktop runs. The older clips above are single takes. The starting positions and controller inputs are scripted, with aim assistance in the shooting tests. The sound comes from Unity.
 
 Both missions include gunfire, sudden sounds and a brief close-range scare when your operator goes down.
 
@@ -48,11 +48,21 @@ Your headset remembers your fastest extraction for each site, difficulty and cre
 
 Officer Mercer briefs the squad at the counter. Captions are available in **Controls**. Raise your free wrist to see the local map, objective, health and remaining ammunition.
 
+### Dead Air · Field equipment
+
+Reach below the magazines on your **left hip** with either free hand. Hold grip to draw a marine flare. Release it unlit to stow it. Hold it away from your face, squeeze that hand’s trigger and let go to throw. In the yard, stay low and move away from your throwing position. A gunshot can snap the adult out of its search. At the spillway, keep the flare between you and the pack. A crab already lunging can still hit you.
+
+Click the **right stick** while looking at a point to mark it for the squad. A red contact shows a last sighting. Look at another operator’s mark and click to acknowledge it. A locked weapon’s slide release takes priority.
+
+One of **E. Ward’s six recordings** is out there on each deployment. Check the field panel for the search area and listen for a double chirp. Grip the recorder’s yellow key or hold **X** for two seconds. The operator who makes the copy gets one extra flare when their first burns out. The recorder makes noise. Everyone who extracts with the tape keeps it and can replay it from **Field Tapes**.
+
 ### SCP-3199 · Hollow Acre
 
 Freeze the pump house, hatchery and barn nests. Press each control with a free hand or hold **X** beside it until the indicator turns blue. Listen for a loose egg tapping faster. Grip the shell or hold **X** as frost spreads across it.
 
-Stop firing when the adult staggers to buy time for a reload. If you keep hitting it, watch for the shoulder turn and a sudden charge across your sight. The adult can withstand 29 carbine or 22 pistol body hits.
+One of the three boxes has a **yellow pull bar** below its display. Grip it and pull it toward you to wind the timer. You have four seconds to get away before the motor starts. In Blackout the timer waits for power. Pulling partway and releasing cancels the action. The ordinary top switch still works.
+
+Stop firing when the adult staggers to buy time for a reload. If you keep hitting it, watch for the shoulder turn and a sudden charge across your sight. With body hits alone, the adult falls on the 30th carbine round or 23rd pistol round. Headshots can bring it down sooner.
 
 - For a live capture, activate the lure, keep the squad outside the pen, then close the gate with the adult inside.
 - If the adult falls, finish freezing all three nests. Approach the remains and grip the torso or hold **X** to tag it.
@@ -67,11 +77,11 @@ Explore the workshop and the runoff ditch. Grip a handle to move nearby doors an
 
 ![View from the freight lift into the flooded station](Guide/wetwell.jpg)
 
-Start the west intake and east relay pumps. Hold each red button until its gauge rises and the motor starts. You can split up to run them at the same time. Once the water recedes, find Voss in the change room and Hale at the clarifier. Grip the bandaged forearm until the fresh dressing locks in place. A grip on the worker’s shoulder or holding **X** beside him also gives aid. Stay close and lead both men back to the lift. Get everyone onto the deck, keep your hands clear of the folding gate and hold the lift switch. If someone steps through the doorway, the gate reopens.
+Start the west intake and east relay pumps. Hold a red button until the needle enters the amber band. For a quiet start, everyone at that control must release briefly, then press again when the needle settles. Keep holding through the warning for a loud start that can bring a crab out of the nearby grille. You can split up to run them at the same time. Once the water recedes, find Voss in the change room and Hale at the clarifier. Grip the bandaged forearm until the fresh dressing locks in place. A grip on the worker’s shoulder or holding **X** beside him also gives aid. Stay close and lead both men back to the lift. Get everyone onto the deck, keep your hands clear of the folding gate and hold the lift switch. If someone steps through the doorway, the gate reopens.
 
 Once a running pump shows **HOLD TO VENT**, release the starter and press it again. Its discharge can draw the pack for a few seconds. Switch off your lamp and slip away. Firing, aiming a light directly at a crab or getting too close can spoil the diversion. Watch the gauge as pressure recovers over 24 seconds.
 
-After a worker gets up, grip his shoulder or face him and hold **X** to make him wait quietly for nine seconds. He raises his palm to confirm. Repeat to resume early. A teammate can use the same gesture to take the lead.
+After a worker gets up, grip his shoulder or face him and hold **X** to make him wait quietly for nine seconds. He raises his palm to confirm. If his voice keeps coming from a different direction, point your headlamp at the crab until it breaks off. Repeat to resume early. A teammate can use the same gesture to take the lead.
 
 Watch the overhead pipes and vents. The surgeon crabs hunt in packs and imitate voices. Two ordinary hits or one critical hit can drop a crab. Green marks reveal where a wounded one has gone. In **Blackout**, the pumps take longer to start and the pack moves sooner.
 
@@ -112,7 +122,7 @@ Choose **Explore** or **Walk the Armory**, turn around at the counter and use th
 
 ## Updates and status
 
-**v1.3.1** adds the recovery route, a stagger response, articulated creature falls, red blood and green fluid, pump diversions, worker signals, quiet refills and route records. The preview camera and the operators’ head movement are steadier. The game still uses tracked head motion in VR.
+**v1.4.0 · Dead Air** adds throwable flares, six salvageable voice recordings, squad sightings, a mechanical cryo timer, a physical recovery tag, pressure-sensitive pump starts and a new response to worker calls. The adult now braces and drops a shoulder as it staggers. A hit leaves a mark that follows the skin as it moves.
 
 Open **Updates → Check / Download** in the game. The first press checks this repository's latest stable version. A second press on a new release opens the signed APK link in the Quest browser. Horizon OS controls installation. If the browser only downloads the file, use the USB route with the matching installer. Keep all players on the same version.
 

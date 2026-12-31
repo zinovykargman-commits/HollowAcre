@@ -5,6 +5,11 @@ using static UnityEngine.Mathf;
 namespace HollowAcre {
 public sealed partial class Specimen {
     FallenBody fallen;
+    internal float contactSpeed;
+    internal Vector3 contactAt;
+    internal bool GroundHit(out Vector3 p,out float speed){
+        p=contactAt;speed=contactSpeed;contactSpeed=0;return speed>0;
+    }
     void Fall(Creature animal,float dt){
         if(fallen==null)fallen=new FallenBody(this);
         if(!fallen.active)fallen.Begin(animal);
@@ -24,7 +29,7 @@ public sealed partial class Specimen {
         readonly float scale;
         Vector3[] p=new Vector3[Count];
         readonly Vector3[] prior=new Vector3[Count],rest=new Vector3[Count],before=new Vector3[Count],display=new Vector3[Count];
-        readonly float[] radius=new float[Count],weight=new float[Count],floor=new float[Count];
+        readonly float[] incoming=new float[Count],radius=new float[Count],weight=new float[Count],floor=new float[Count];
         readonly Rod[] rods=new Rod[92];
         readonly Box[] boxes=new Box[24];
         readonly Collider[] nearby=new Collider[24];
@@ -36,6 +41,8 @@ public sealed partial class Specimen {
         public int serial;
         public bool active;
         bool sleeping;
+        float nextContact;
+        int impacted;
         struct Rod {
             internal int a,b;
             internal float length,k,share;
@@ -111,6 +118,7 @@ public sealed partial class Specimen {
         }
         public void Begin(Creature animal){
             active=true;sleeping=false;serial=animal.eventId;
+            r.contactSpeed=0;nextContact=0;impacted=0;
             tick=quiet=links=0;anchor=r.root.position;
             liveBounds=r.model.skin.localBounds;
             r.model.skin.localBounds=r.distanceSkin.localBounds=new Bounds(Y*1.13f,new Vector3(6.71f,3.94f,6.71f));
@@ -215,7 +223,7 @@ public sealed partial class Specimen {
         }
         void Step(){
             for(int i=0;i<Count;i++){
-                var here=before[i]=p[i];
+                var here=before[i]=p[i];incoming[i]=(prior[i].y-here.y)/h;
                 p[i]+=(here-prior[i])*(tick>125?.950f:.994f)-Y*(9.81f*h*h);
                 prior[i]=here;
                 floor[i]=SurfaceAt(p[i])+radius[i];
@@ -232,6 +240,16 @@ public sealed partial class Specimen {
             for(int i=0;i<Count;i++){
                 var d=p[i]-prior[i];
                 if(p[i].y<=floor[i]+.00072f*scale){
+                    // Count the first real landing of a heavy section. Ignore
+                    // toes, solver chatter and contacts replayed on a late join.
+                    int part=i==H||i==B||i==Flank?1:i==C||i==N?2:i==S||i==Face||i==Nape?4:0;
+                    float drop=incoming[i];
+                    if(part!=0&&(impacted&part)==0&&drop>1.52f&&tick>5){
+                        impacted|=part;
+                        if(tick>=nextContact&&r.PoseAge-tick*h<.137f){
+                            r.contactSpeed=drop;r.contactAt=new Vector3(p[i].x,floor[i]-radius[i],p[i].z);nextContact=tick+10;
+                        }
+                    }
                     float friction=Max(0,1-(.00151f+Abs(d.y)*.469f)/Max(.00001f,Sqrt(d.x*d.x+d.z*d.z)));
                     d.x*=friction;d.z*=friction;
                     d.y=Max(0,-d.y*.117f);

@@ -65,6 +65,7 @@ public partial class Operation {
         EnterFluids();
         ResetPullout();
         shotSerial=0;followProne=false;
+        surgeSeen[0]=surgeSeen[1]=0;lastStartle=-100;
         attended=world.aided;safe=world.boarded;
         for(int k=0;k<2;k++)pairedClick[k]=seenVent[k]=world.ventAt[k];
         heldRescue=heldHand=fixtureAim=-1;
@@ -92,6 +93,7 @@ public partial class Operation {
         PatientTick(dt);
     }
     void WaterCues(){
+        PressureCues();
         for(int k=0;k<2;k++){
             float vent=world.ventAt[k];
             if(pairedClick[k]==vent||world.time-vent<.63f)continue;
@@ -113,7 +115,7 @@ public partial class Operation {
         }
         if(ice!=world.ice){
             for(int j=0;j<2;j++)if(world.Cold(j)&&(ice&(1<<j))==0){
-                sound.Play("ignition",LowWater.Pumps[j],.88f,j==0?.957f:1.04f,27);
+                sound.Play("ignition",LowWater.Pumps[j],world.Cushioned(j)?.364f:.88f,j==0?.957f:1.04f,27);
                 var pump=LowWater.Pumps[j];
                 sound.Play("bleedValve",pump+new Vector3(j==0?-.49f:.49f,-.37f,-.02f),.523f,j==0?.973f:1.021f,11.8f);
                 sound.Play("sumpRush",pump+new Vector3(j==0?-.61f:.61f,-1.08f,-.33f),.36f,j==0?1:.872f,15.6f);
@@ -189,7 +191,7 @@ public partial class Operation {
         bool trip=pilot.l.pressed1&&fixtureAim>=0;
         for(int i=0;i<2;i++){
             var hand=i==0?pilot.l:pilot.r;
-            if(!hand.tracked||gun.inHand&&(hand==gun.primary||gun.handling))continue;
+            if(hand.reserved||!hand.tracked||gun.inHand&&(hand==gun.primary||gun.handling))continue;
             int ix=farm.FindFixture(hand.pose.position,.179f);
             if(ix<0)continue;
             fixtureAim=ix;trip|=hand.pinch||hand.tap;

@@ -11,15 +11,25 @@ Shader "Acre/Corium" {
  #pragma target 3.5
  #pragma multi_compile_instancing
  #include "UnityCG.cginc"
+ #include "Signal.cginc"
  #include "BeamCut.cginc"
 
  sampler2D _Corium;
  float4 _WoundA,_WoundB,_WoundC;
  half stainAt(float3 x,float4 mark){
     float3 offset=x-mark.xyz;
-    offset.xz*=1.153;
-    offset.y*=offset.y<0.?.738:1.13;
-    return mark.w>0.?saturate(1.-dot(offset,offset)*mark.w):0.;
+    // A narrow, darker downward run follows the tissue through deformation.
+    float drift=frac(dot(mark.xyz,float3(41.87,13.49,22.91)))-.5;
+    float below=min(0.,offset.y);
+    offset.x+=drift*below*.46;
+    float3 core=offset*float3(1.31,1.1+drift*.58,1.16);
+    float body=dot(core,core);
+    offset.x+=below*drift*.29;
+    offset.z-=below*.382;
+    offset.xz*=float2(5.2,1.23);
+    offset.y=below*.475+max(offset.y,0.)*2.;
+    float run=dot(offset,offset);
+    return mark.w>0.?saturate(1.-min(body,run*1.25+.00049)*mark.w):0.;
  }
  sampler2D _Occluders;
  float4 _Haze,_SunDir,_Emergency,_ShotPosition;
@@ -113,10 +123,12 @@ Shader "Acre/Corium" {
     // Let the spray leave an irregular dark centre and a thinner wet halo.
     // Both noise fields were already sampled for the skin's pore response.
     [branch] if(_WoundA.w>0.){
-        half stain=max(stainAt(i.rest,_WoundA),max(stainAt(i.rest,_WoundB),stainAt(i.rest,_WoundC)));
-        half fleck=stain*(1.38+2.76*(root.r-.54)+2.18*(pore.a-.5)+1.754*(pore.r-.54));
-        half wet=smoothstep(.36,.79,fleck)*translucent;
-        half3 deposit=lerp(half3(.146,.007,.003),half3(.017,.0014,.001),smoothstep(.71,1.44,fleck));
+        float3 torn=i.rest+float3(root.r-.535,pore.r-.535,root.a-.5)*.073+
+            float3(pore.gb-.5,root.g-.5)*.032;
+        half stain=max(stainAt(torn,_WoundA),max(stainAt(torn,_WoundB),stainAt(torn,_WoundC)));
+        half fleck=stain*(1.11+2.39*(root.r-.54)+1.83*(pore.a-.5)+1.579*(pore.r-.54));
+        half wet=smoothstep(.29,.734,fleck)*translucent;
+        half3 deposit=lerp(half3(.086,.005,.002),half3(.017,.0014,.001),smoothstep(.71,1.44,fleck));
         tissue=lerp(tissue,tissue*half3(.866,.297,.232),smoothstep(.119,.51,fleck)*translucent);
         tissue=lerp(tissue,deposit*(.68+.62*root.r),wet);
         damp=lerp(damp,.927,wet);
@@ -142,7 +154,8 @@ Shader "Acre/Corium" {
     half3 lighting=i.bounce;
     lighting+=half3(1.,.956,.862)*lamp*frontal;
     lighting+=half3(.115,.022,.009)*lamp*moistEdge;
-    float3 shot=w-_ShotPosition.xyz;
+    lighting+=SignalIrradiance(w,N)*(1.-_LastSight);
+   float3 shot=w-_ShotPosition.xyz;
     lighting+=half3(1.,.421,.125)*min(2.516,_ShotPosition.w/(.117+dot(shot,shot)))*(1.-_LastSight);
     half3 visible=lighting*tissue*(1.-fresnel*.283);
     half3 H=normalize(L+V);

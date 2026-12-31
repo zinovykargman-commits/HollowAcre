@@ -104,6 +104,14 @@ public sealed class SurveyMeter {
         if(w.deep?w.aided!=0:w.trapped)Marker(Plan.Truck,Amber);
         for(int k=0;k<4;k++)if(k!=id&&w.Here(k)&&Mathf.Abs(team[k].root.z)<32)
             Marker(w.DownAt(k,team),w.health[k]>0?"83bdff":Red,2.3f);
+        for(int k=0;k<4;k++){
+            if(w.signals[k].Live(w.time))Marker(w.signals[k].at,"fa7035",1.59f);
+            var mark=w.marks[k];
+            if(!w.Here(k)||!mark.Visible(w.time)||Mathf.Abs(mark.point.x)>30||Mathf.Abs(mark.point.z)>30)continue;
+            string hue=Mission.Bits(mark.seen)>1?Mint:mark.type==1?Red:Amber;
+            Rect(mark.point.x,mark.point.z,4,.78f,hue);
+            Rect(mark.point.x,mark.point.z,.78f,4,hue);
+        }
         var me=team[id];
         float yaw=Kinetics.Angle(me.headRot,me.yaw);
         Wedge(me.root,yaw,4.66f,"040808");Wedge(me.root,yaw,3.41f,White);

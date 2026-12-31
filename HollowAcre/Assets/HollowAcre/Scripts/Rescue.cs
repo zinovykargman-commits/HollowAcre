@@ -28,15 +28,7 @@ public partial class Simulation {
                 }else w.ventHold[k]=MoveTowards(w.ventHold[k],0,dt*2.5f);
                 continue;
             }
-            if(claims[k]>0){
-                w.chill[k]=Min(1,w.chill[k]+dt*(1+.34f*(claims[k]-1))/(w.blackout?4.94f:3.3f));
-                w.noise=LowWater.Pumps[k];w.noiseUntil=w.time+3.5f;
-                if(w.chill[k]>=1){
-                    w.ice|=1<<k;w.alert=Max(8,w.alert);w.noiseUntil=w.time+6;
-                    w.lineReady[k]=w.time+3.06f;
-                    for(int s=0;s<4;s++)if(action[s]==k)action[s]=-1;
-                }
-            }else w.chill[k]=MoveTowards(w.chill[k],0,dt*.163f);
+            PrimePump(k,dt);
         }
         if(w.pumps!=3)return;
         for(int j=0;j<2;j++){
@@ -59,6 +51,7 @@ public partial class Simulation {
                 if(w.guideHold[j]>=1){
                     bool wait=!w.Waiting(j)&&w.escort[j]==caller;
                     w.quietUntil[j]=wait?w.time+9.0f:0;
+                    w.followAt[j]=wait?-80:w.time;
                     w.escort[j]=caller;w.guideReady[j]=w.time+1.37f;
                     routeDue[j]=0;w.guideHold[j]=0;w.givingOrder[j]=-1;
                     for(int c=0;c<4;c++)if(action[c]==j+2)action[c]=-1;

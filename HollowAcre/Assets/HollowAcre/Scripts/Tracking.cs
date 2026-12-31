@@ -30,6 +30,7 @@ public sealed class Palm {
         PlayerPrefs.SetFloat(key+"z",neutral.z);PlayerPrefs.SetFloat(key+"w",neutral.w);
         #endif
     }
+    public bool reserved;
     public bool tracked,first,second,pressed1,pressed2,grab,pinch,fire,tap,clicked,stick;
     public Vector2 axis;
     public float squeeze,trigger;

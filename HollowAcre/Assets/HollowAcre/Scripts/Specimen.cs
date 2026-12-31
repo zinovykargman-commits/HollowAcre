@@ -25,7 +25,10 @@ internal struct HitPose {
 public class Creature {
     public Vector3 pos,gaze;
     public float yaw,age,flinch,speed,hp;
-    public float hitSide,hitHeight;
+    public float hitSide,hitHeight,driveSide;
+    public bool copying;
+    public float staggerSpan;
+    internal const float PushOff=.461f;
     public int victim=-1,eventId;
     public BehaviourState state;
     [NonSerialized] internal HitPose sample;
@@ -153,6 +156,8 @@ public sealed partial class Specimen {
         }
     }
     float yaw,gait,v,tilt,listen,charge,retch,attack,hurt,call,blink,collapse,shiver;
+    float sag,catchArm,bracingSide;
+    float setWeight,bound;
     float glance,elevation,performanceTime,aimLow;
     float probing,stoop,drawAir,ear,reachDown;
     float testingSide=1;
@@ -273,8 +278,9 @@ public sealed partial class Specimen {
             h=new Vector3(-.138f*fold,2.588f-.465f*fold,.208f+.667f*fold-.197f*gulp);
             break;
         case BehaviourState.Stun:
-            float drop=Pulse(t,0,.21f,1.25f);
-            h=new Vector3(-.069f,2.38f-.267f*drop,.49f+.214f*drop);break;
+            float span=b.staggerSpan>1.67f?b.staggerSpan:2.64f;
+            float drop=Ease(t/.587f)*(1-Ease((t-span+.98f)/.97f));
+            h=new Vector3(-.066f+((b.eventId&1)==1?1:-1)*.34f*drop,2.42f-.543f*drop,.467f+.431f*drop);break;
         case BehaviourState.Emerging:
             float low=1-Ease(t/.98f);
             h=new Vector3(.051f,2.617f-1.257f*low,.194f+.94f*(1-Ease((t-.109f)/.857f)));break;
@@ -345,6 +351,8 @@ public sealed partial class Specimen {
             var foot=steps[i];
             var other=steps[1-i];
             var offset=new Vector3(s*spread,0,-.083f+.062f*s*(1-.65f*urgency)+lurch*.636f+.092f*attack*s)*scale;
+            offset.z+=scale*(s*.169f*setWeight+.057f*Abs(setWeight));
+            offset.x+=scale*s*.034f*Abs(setWeight);
             Vector3 home=root.position+face*offset;
             float targetYaw=yaw+s*(9.61f-4.3f*urgency);
             if(reset){
@@ -502,13 +510,31 @@ public sealed partial class Specimen {
         float recoil=response.y,sideKick=response.x,headKick=response.z;
         listen=Chase(listen,m.state==BehaviourState.Listen?1:0,6.85f,dt);
         bool breakout=m.state==BehaviourState.Breakout;
-        float coil=breakout?.777f*Pulse(age,0,.233f,.537f):0;
+        float coil=breakout?.933f*Pulse(age,0,.314f,.611f):0;
+        // Push from the outside foot, then let the opposite shoulder lead
+        // across the line. The skull still follows the last sighting.
+        float plant=breakout?Ease(age/.218f)*(1-Ease((age-.363f)/.167f)):0;
+        float drive=breakout?Pulse(age,.391f,.572f,.888f):0;
+        if(reset){setWeight=0;bound=0;}
+        setWeight=Chase(setWeight,m.driveSide*plant,23,dt);
+        bound=Chase(bound,m.driveSide*drive,26,dt);
         charge=Chase(charge,brace?Ease(age/.56f):coil,brace||breakout?16:8,dt);
         float release=sw?Ease((age+.031f)/.204f):wind?1-Ease(age/.527f):0;
         attack=Chase(attack,release,sw?48:13.5f,dt);
         if(brace||reset&&sw)aimLow=scale<.8f?0:InverseLerp(1.736f,.876f,m.gaze.y-root.position.y);
         if(!brace&&!sw&&!wind)aimLow=0;
-        hurt=Chase(hurt,stunned?1-.46f*Ease(age/1.3f):0,stunned?14:4,dt);
+        // One compression per stagger. Weight gives way first, the forearm
+        // catches up, then the neck unfolds before the legs straighten.
+        if(reset){sag=catchArm=0;bracingSide=1;}
+        if(stunned&&(reset||sampledState!=m.state||sag<.014f))
+            bracingSide=(m.eventId&1)==1?1:-1;
+        float recover=m.staggerSpan>1.67f?m.staggerSpan:2.64f;
+        float braceIn=Ease((age-.041f)/.517f);
+        float wakeUp=Ease((age-recover+.987f)/.937f);
+        float compression=stunned?braceIn*(1-wakeUp):0;
+        sag=Chase(sag,compression*(1-.238f*Ease((age-.66f)/Max(.41f,recover-1.54f))),stunned?13.53f:11.75f,dt);
+        catchArm=Chase(catchArm,stunned?Ease((age-.184f)/.54f)*(1-Ease((age-recover+.75f)/.713f)):0,stunned?12.4f:8.43f,dt);
+        hurt=Chase(hurt,stunned?(1-.192f*Ease(age/.761f))*(1-.81f*wakeUp):0,stunned?14:7,dt);
         retch=Chase(retch,sick?Pulse(age,.24f,1.387f,2.316f):0,16,dt);
         collapse=Chase(collapse,m.state==BehaviourState.Emerging?1-Ease(age/.965f):0,22,dt);
         float heaveIn=sick?Pulse(age,.036f,.348f,.714f)+Pulse(age,.643f,.981f,1.283f):0;
@@ -542,6 +568,19 @@ public sealed partial class Specimen {
             7.9f*roll-9.71f*strikeSide*wring+Sin(t*1.22f)*1.975f+6.91f*sideKick,1.72f*Sin(t*1.4f)+strikeSide*(6.7f*high-6.41f*low)-4.33f*roll+4.113f*sideKick+3.1f*fold);
         chest.localRotation=Quaternion.Euler(-4.06f+5*v-14.1f*charge+10.46f*attack+5.64f*retch+9.285f*fold-7.86f*shiver+4.88f*bite+4.1f*pull+23*collapse,
             9.1f*roll-15.26f*strikeSide*wring+2.3f*Sin(t*.659f)+9.213f*sideKick,2.8f*roll+6.1f*hurt-8.4f*strikeSide*attack+4.73f*fold+3.46f*sideKick);
+        if(Abs(setWeight)+Abs(bound)>.002f){
+            hips.localPosition+=new Vector3(-.118f*setWeight+.086f*bound,-.102f*Abs(setWeight),.119f*Abs(bound));
+            hips.localRotation*=Quaternion.Euler(3*Abs(setWeight),-8*setWeight+7*bound,4.15f*setWeight);
+            spine.localRotation*=Quaternion.Euler(13.4f*Abs(setWeight)+4f*Abs(bound),10f*setWeight-12.37f*bound,6.41f*setWeight-9f*bound);
+            chest.localRotation*=Quaternion.Euler(4.7f*Abs(setWeight),16*setWeight-13*bound,-2f*setWeight-3.4f*bound);
+        }
+        if(sag>.001f){
+            float lean=sag*bracingSide;
+            hips.localPosition+=new Vector3(.102f*lean,-.131f*sag,-.131f*sag);
+            hips.localRotation*=Quaternion.Euler(3.26f*sag,6.2f*lean,-5.2f*lean);
+            spine.localRotation*=Quaternion.Euler(9.3f*sag,-10.73f*lean,-6.8f*lean);
+            chest.localRotation*=Quaternion.Euler(3.83f*sag,12.33f*lean,-5.27f*lean);
+        }
         if(probing>0||stoop>0){
             hips.localRotation*=Quaternion.Euler(3.16f*stoop,-4.71f*testingSide*probing,1.82f*ear*testingSide);
             spine.localRotation*=Quaternion.Euler(9.44f*probing+12.11f*stoop-1.716f*drawAir,6.14f*testingSide*probing,3.17f*ear*testingSide);
@@ -589,8 +628,10 @@ public sealed partial class Specimen {
             throat.localRotation*=Quaternion.Euler(-7.53f*probing+3.7f*stoop-1.89f*drawAir,0,2.7f*ear*testingSide);
             nape.localRotation*=Quaternion.Euler(-5.12f*probing+2.3f*stoop,0,3.93f*ear*testingSide);
         }
-        head.rotation=lookRotation=face*Quaternion.Euler(3.1f+elevation-18.4f*charge+6.51f*attack+16.71f*hurt+11.4f*retch+5.18f*expel-9.32f*heaveIn+2.49f*lapse-13.28f*shiver-24.66f*headKick+31*collapse,
-            glance+.43f*Sin(t*1.41f)+1.64f*lapse-24.81f*sideKick,tilt+.43f*Sin(t*1.13f)+strikeSide*attack*14.2f);
+        throat.localRotation*=Quaternion.Euler(3.18f*sag-7.4f*catchArm,-8.1f*bracingSide*catchArm,0);
+        nape.localRotation*=Quaternion.Euler(-9.3f*sag,7.13f*bracingSide*sag,0);
+        head.rotation=lookRotation=face*Quaternion.Euler(3.1f+12.8f*sag-9.27f*catchArm+elevation-18.4f*charge+6.51f*attack+16.71f*hurt+11.4f*retch+5.18f*expel-9.32f*heaveIn+2.49f*lapse-13.28f*shiver-24.66f*headKick+31*collapse,
+            glance+.43f*Sin(t*1.41f)+1.64f*lapse-24.81f*sideKick,tilt-11.6f*sag*bracingSide+.43f*Sin(t*1.13f)+strikeSide*attack*14.2f);
         jaw.localRotation=Quaternion.Euler(1.18f+1.02f*breath+Min(49.2f,36.2f*call+15.8f*fold+6.42f*headKick-17.33f*bite)+Abs(lapse)*5.07f,1.48f*Sin(t*3.25f),1.38f*call);
         // The reflective points acquire a target before the heavy neck can catch up.
         float reflex=Repeat(t+1.48f+.34f*Sin(.57f*t),6.81f);
@@ -684,6 +725,16 @@ public sealed partial class Specimen {
                     place.y=.436f;place.z=Clamp(place.z-.236f,.568f,1.158f);
                     hand=Vector3.Lerp(hand,place,reachDown);
                 }
+            }
+            if(Abs(setWeight)+Abs(bound)>.002f){
+                bool near=s*m.driveSide>0;
+                hand+=Abs(setWeight)*new Vector3(s*(near?.11f:.016f),near?.163f:-.418f,near?-.24f:.31f);
+                hand+=Abs(bound)*new Vector3(s*.067f,near?-.027f:.133f,near?.332f:-.269f);
+            }
+            if(catchArm>.001f){
+                bool catchFall=s*bracingSide>0;
+                Vector3 drop=catchFall?new Vector3(s*.841f,.484f,.85f):new Vector3(s*.582f,1.053f,.323f);
+                hand=Vector3.Lerp(hand,drop,catchArm);
             }
             hand+=weightShift*((1.23f+.26f*s)*(1-reach));
             hand+=new Vector3(s*.117f*pull,.754f*pull,.695f*pull);

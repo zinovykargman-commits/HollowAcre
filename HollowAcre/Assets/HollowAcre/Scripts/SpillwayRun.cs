@@ -15,6 +15,7 @@ public partial class Operation {
     IEnumerator SpillwayRun(bool rushes){
         const int width=1280,height=720,rate=30,frames=24*rate;
         const float dt=1f/(rate*2);
+        bool quiet=Array.IndexOf(Environment.GetCommandLineArgs(),"-feather")>=0;
         var oldPhysics=Physics.simulationMode;
         Physics.simulationMode=SimulationMode.Script;
         QualitySettings.vSyncCount=0; Application.targetFrameRate=-1;
@@ -91,8 +92,8 @@ public partial class Operation {
                 float pullback=EaseAt(t,16.57f,19.02f);
                 route.x-=.208f*pullback;
                 route.z-=1.802f*pullback;
-                // The pump alarm brings the next hunter through the right
-                // cross passage. Step out of the cabinet's shadow to see it.
+                // Both takes retreat to the same mark. The pressure surge
+                // can empty the west grille if it isn't bled off in time.
                 route.x+=1.427f*EaseAt(t,18.36f,21.51f);
                 route.z-=.716f*EaseAt(t,20.12f,22.71f);
                 var next=Pilot.Move(floor,Vector3.ClampMagnitude(route-floor,dt*2.01f),1.75f,out bool obstacle);
@@ -106,8 +107,8 @@ public partial class Operation {
                 if(track>=0&&!world.beings[track].Alive){
                     track=-1;fallUntil=t+.814f;lastStop=t;
                 }
-                if(track<0&&t>fallUntil&&(t<12.25f||t>19.13f)){
-                    float near=t<12.25f?10.81f:7f;
+                if(track<0&&t>fallUntil&&(t<12.25f||!quiet&&t>17.932f)){
+                    float near=t<12.25f?10.81f:8.74f;
                     for(int j=0;j<2;j++){
                         var a=world.beings[j];if(!a.Alive)continue;
                         var center=SurgeonPose.Get(a,j).center;
@@ -126,7 +127,9 @@ public partial class Operation {
                     forward=Vector3.Lerp(forward,nozzle,EaseAt(t,pumpTime,pumpTime+.91f));
                     forward=Vector3.Lerp(forward,after,EaseAt(t,pumpTime+.61f,pumpTime+1.69f));
                 }
-                forward=Vector3.Lerp(forward,At(-9.617f,1.069f,-4.187f),EaseAt(t,18.27f,20.84f));
+                var duct=SurgeonPack.GalleryMouth(0);
+                var panLeft=Vector3.Lerp(duct,Flat(duct)+At(2.037f,.37f,-1.16f),EaseAt(t,17.04f,19.3f));
+                forward=Vector3.Lerp(forward,panLeft,EaseAt(t,16.492f,18.31f));
                 if(track>=0){
                     var f=world.beings[track];
                     var pose=SurgeonPose.Get(f,track);
@@ -150,7 +153,7 @@ public partial class Operation {
                 float engage=track>=0?1:t<fallUntil?.695f:0;
                 raise=MoveTowards(raise,engage,dt*(engage>raise?2.4f:1.417f));
                 float high=SmoothStep(0,1,raise);
-                float free=Band(t,11.633f,12.638f,17.341f,19.33f);
+                float free=Band(t,11.633f,12.638f,16.688f,18.185f);
                 var hold=at+view*At(.186f-.107f*high+.025f*free,-.291f+.155f*high-.034f*free,.381f+.103f*high-.104f*free);
                 var low=view*Quaternion.Euler(12.9f+6*free,-7.41f,3.7f+11.2f*free);
                 var set=low;
@@ -163,18 +166,19 @@ public partial class Operation {
                 wrist=Quaternion.RotateTowards(wrist,Quaternion.Slerp(wrist,set,Damp(track>=0?26f:9f,dt)),dt*235f);
                 pilot.r.pose=new Pose(hold,wrist);
                 pilot.r.aim=wrist;pilot.r.squeeze=1;pilot.r.trigger=0;
-                float reach=Band(t,12.238f,12.992f,16.527f,16.984f);
+                float reach=Band(t,12.238f,12.992f,16.408f,16.879f);
+                if(quiet)reach*=1-Band(t,13.93f,14.274f,14.81f,15.27f);
                 var support=hold+wrist*(gun.view.rest.localPosition+At(-.031f,-.011f,.004f));
                 var down=at+Quaternion.Euler(0,heading,0)*At(-.236f,-.499f,.282f);
-                float steady=1-Band(t,11.24f,11.883f,18.252f,19.09f);
+                float steady=1-Band(t,11.24f,11.883f,17.188f,18.133f);
                 var hand=Vector3.Lerp(down,support,steady);
                 pilot.l.pose.position=Vector3.Lerp(hand,pump+At(.009f,.009f,-.089f),reach);
                 pilot.l.pose.rotation=Quaternion.Slerp(wrist*Quaternion.Euler(9,14,22),Quaternion.Euler(-6,9,35),Max(reach,1-steady));
                 pilot.l.aim=pilot.l.pose.rotation;pilot.l.first=false;
                 // Let the pistol clear the chest pouches on the way up before
                 // closing the support hand. Squeezing at low ready takes a spare.
-                pilot.l.squeeze=step>=5&&(t<11.27f||t>20.58f)?1:0;
-                if(track>=0&&t>fireAfter&&t>acquisition+.465f&&high>.96f&&gun.inHand&&!gun.blocked){
+                pilot.l.squeeze=step>=5&&(t<11.27f||t>18.473f)?1:0;
+                if(track>=0&&(t<12||gun.supporting)&&t>fireAfter&&t>acquisition+.465f&&high>.96f&&gun.inHand&&!gun.blocked){
                     var muzzle=gun.view.muzzle.position;
                     var axis=gun.view.root.forward;
                     float length=Physics.Raycast(muzzle,axis,out var stop,8.3f,Walls,QueryTriggerInteraction.Ignore)?stop.distance:8.3f;
@@ -184,7 +188,7 @@ public partial class Operation {
                         pilot.r.trigger=1;fireAfter=t+.306f;
                     }
                 }
-                Sim(1,dt);ui.Hide();Physics.SyncTransforms();Physics.Simulate(dt);
+                Sim(1,dt);if(t<12||t>16.26f)ui.Hide();Physics.SyncTransforms();Physics.Simulate(dt);
                 if(world.fired[0]!=lastFired){
                     recentShot=frame;lastFired=world.fired[0];
                     braced&=gun.supporting&&!gun.heldMag;
@@ -238,7 +242,9 @@ public partial class Operation {
         Physics.simulationMode=oldPhysics;
         if(soundPass)File.WriteAllText(Path.Combine(destination,"spillrun.info"),$"{width} {height} {rate} {frames} {config.sampleRate} {channels} {samples}");
         Check(world.phase==Phase.Field&&world.health[0]>0,"survive the approach");
-        Check(lastKilled-firstKills==3&&lastFired-previousShots==6,"three live two-hit crab takedowns");
+        Check(lastKilled-firstKills==(quiet?2:3)&&lastFired-previousShots==(quiet?4:6),"two hits per crab on the chosen start");
+        Check(quiet?world.Cushioned(0)&&!world.Knocked(0):world.Knocked(0)&&!world.Cushioned(0),"starter responds to grip release");
+        Debug.Log($"HA_PUMP quiet={world.balanced} knocked={world.kicked} health={world.health[0]}");
         Check(braced,"support grip on every shot");
         Check(firstPump,"hand activates the west intake");
         Check(levelError<.0001f&&swing<150&&maximumSpeed<2.1f,"level travel");

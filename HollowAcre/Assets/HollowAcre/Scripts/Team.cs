@@ -71,6 +71,21 @@ public partial class Teammate {
     readonly Transform badge,ground;
     float kick;
     int seen=-1,old;
+    bool crowded,inside;
+    public bool Concealed=>crowded;
+    // The other rig can pass through an eye when two users lean against
+    // the same switch. Release only after both eyes clear the mask rim.
+    void EyeClearance(Vector3 eye,bool down){
+        float gap=(body.head.position-eye).sqrMagnitude;
+        bool mask=gap<(crowded?.452f*.452f:.359f*.359f);
+        if(mask!=crowded){
+            crowded=mask;badge.gameObject.SetActive(!mask);
+            body.kit.Show("Helmet",!mask);body.kit.Show("Seal",!mask);
+        }
+        float chest=(body.center-eye).sqrMagnitude;
+        bool overlap=!down&&(gap<(inside?.377f*.377f:.268f*.268f)||chest<(inside?.394f*.394f:.308f*.308f));
+        if(inside!=overlap){inside=overlap;body.kit.Show(!overlap);}
+    }
     public Teammate(Transform parent,int index){
         ground=Node("Unit "+(index+1),parent);
         body=new Suit(ground);root=ground;
@@ -101,10 +116,10 @@ public partial class Teammate {
     public void Tick(PlayerPose p,string name,Vector3 eye,float dt,Soundscape sound,Atmosphere fx,float hp){
         if(!root.gameObject.activeSelf)root.gameObject.SetActive(true);
         float d=GroundDistance(p.root,eye);bool down=hp<=0;
-        body.Detail(d);body.Fit(p,dt);Replicas(eye,dt);
+        body.Detail(d);body.Fit(p,dt);EyeClearance(eye,down);Replicas(eye,dt);
         if(body.footstep&&d<12)sound.Step(p.root,Plan.Building(p.root)!=0,false,.31f);
         float behind=Vector3.Dot(body.core.forward,(body.core.position-eye).normalized);
-        bool near=behind>.097f&&d<4.88f;
+        bool near=!inside&&behind>.097f&&d<4.88f;
         if(near!=backing.gameObject.activeSelf)backing.gameObject.SetActive(near);
         if(near&&sewn!=name){
             sewn=name;Change(tape,(name??"").ToUpperInvariant());
@@ -129,7 +144,7 @@ public partial class Teammate {
         }
         if(which==0)return;
         int i=which-1;Arm(i);
-        var v=guns[i];v.m.Show(true);v.Detail(Vector3.Distance(eye,p.gunPos));bool fired=seen>=0&&seen!=p.shots;seen=p.shots;
+        var v=guns[i];v.m.Show(!inside||(p.flags&Suit.Loose)!=0);v.Detail(Vector3.Distance(eye,p.gunPos));bool fired=seen>=0&&seen!=p.shots;seen=p.shots;
         if(fired)kick=1;else kick=Mathf.Max(0,kick-dt*11.54f);
         bool lh=(p.flags&Suit.LeftMain)!=0,withdraw=(p.flags&Suit.Withdraw)!=0;
         bool held=(p.flags&Suit.Stowed)==0;
@@ -138,14 +153,14 @@ public partial class Teammate {
         if((p.flags&Suit.SeatedMag)!=0)v.DisplayLoad(p.ammo-((p.flags&Suit.Charged)!=0?1:0));
         v.Render(p.gunPos,p.gunRot,held?press:0,(p.flags&Suit.Lock)!=0?1:kick,withdraw?0:p.pitch,(p.flags&Suit.SeatedMag)!=0,p.ammo!=0,eye);
         for(int j=0;j<3;j++){
-            var t=supplies[i,j];bool on=(p.mags&(1<<j))!=0&&d<9;
+            var t=supplies[i,j];bool on=!inside&&(p.mags&(1<<j))!=0&&d<9;
             if(t.gameObject.activeSelf!=on)t.gameObject.SetActive(on);
             if(on){
                 var follower=t.GetChild(0).gameObject;
                 if(follower.activeSelf!=(d<1.76f))follower.SetActive(d<1.76f);
             }
         }
-        bool carrying=(p.flags&Suit.Held)!=0;
+        bool carrying=!inside&&(p.flags&Suit.Held)!=0;
         if(mag[i].gameObject.activeSelf!=carrying)mag[i].gameObject.SetActive(carrying);
         if(carrying){
             Quaternion hand=lh?p.rightRot:p.leftRot;

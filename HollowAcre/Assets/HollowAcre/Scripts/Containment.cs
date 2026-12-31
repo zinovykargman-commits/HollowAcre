@@ -156,7 +156,7 @@ public sealed class Containment {
     }
     public void Reset(){button=-1;Array.Clear(travel,0,4);Array.Clear(gust,0,3);close=0;previous=-1;gate.gameObject.SetActive(false);}
     public void Tick(Mission w,Vector3 eye,float dt,Specimen adult){
-        for(int i=0;i<4;i++)travel[i]=MoveTowards(travel[i],button==i?1:0,dt*17.6f);
+        for(int i=0;i<4;i++)travel[i]=MoveTowards(travel[i],button==i||w.Latched&&i==w.TimedNest?1:0,dt*17.6f);
         gateCap.localPosition=Pad(3)+Z*(.012f+.0115f*travel[3]);
         Paint(gateFace,w.AdultDown?new Color(.127f,.087f,.068f):w.trapped?coldColor:w.ice!=7?new Color(.38f,.137f,.081f):w.lure==0||w.Inside?hotColor:Hex("e3402a"));
         handoff.Present(w,adult,traveler);

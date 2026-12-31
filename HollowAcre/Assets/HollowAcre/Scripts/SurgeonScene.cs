@@ -53,7 +53,7 @@ public sealed class SurgeonScene {
                 if(changed)p.age=Max(0,src.age-interval*.5f);
                 else p.age=Clamp(p.age+dt,src.age-interval,src.age+interval*.7f);
             }
-            p.flinch=src.flinch;p.hitSide=src.hitSide;p.hitHeight=src.hitHeight;p.speed=src.speed;
+            p.flinch=src.flinch;p.hitSide=src.hitSide;p.hitHeight=src.hitHeight;p.speed=src.speed;p.copying=src.copying;
             p.victim=src.victim;p.gaze=src.gaze;p.state=src.state;p.eventId=src.eventId;
             return p;
         }
@@ -151,7 +151,7 @@ public sealed class SurgeonScene {
         int first=-1,second=-1,start=cycle==0?0:(w.run+cycle*3)&3;
         for(int k=0;k<4;k++){
             int i=(start+k)&3;
-            var s=w.beings[i];if(!Quiet(s))continue;
+            var s=w.beings[i];if(!Quiet(s)||s.copying)continue;
             if(first<0)first=i;
             else if((s.pos-w.beings[first].pos).sqrMagnitude>6.58f*6.58f){second=i;break;}
         }

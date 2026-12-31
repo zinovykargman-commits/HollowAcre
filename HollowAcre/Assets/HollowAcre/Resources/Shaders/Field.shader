@@ -11,6 +11,7 @@ Shader "Acre/Field"
  #pragma multi_compile_instancing
  #pragma multi_compile_local __ ACRE_TERRAIN ACRE_WEAVE
  #include "UnityCG.cginc"
+ #include "Signal.cginc"
  UNITY_DECLARE_TEX2DARRAY(_GroundAlbedo);
  UNITY_DECLARE_TEX2DARRAY(_GroundNormal);
  sampler2D _Tissue;
@@ -317,6 +318,7 @@ Shader "Acre/Field"
    float3 fire=w-_ShotPosition.xyz;
    half flash=_ShotPosition.w/(.1+dot(fire,fire));
    illum+=half3(1,.42,.118)*min(2.8,flash);
+   illum+=SignalIrradiance(w,n)*(.63+.37*ground);
    half3 col=albedo*illum;
    col*=1.-skin*.47*smoothstep(.54,.91,1.-abs(n.y))*saturate(1.-dot(n,V));
    half rim=1-saturate(dot(n,V));rim*=rim;

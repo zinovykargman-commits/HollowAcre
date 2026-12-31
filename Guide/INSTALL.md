@@ -26,7 +26,7 @@ On Windows you can run these from the extracted Platform Tools directory using *
 
 ## New releases
 
-**Moving to 1.3.1** requires an update on every headset. An existing 1.3.0 Windows server can stay in place. If the PC runs 1.2 or earlier, close that server and extract the new ZIP to a fresh folder. Keep everyone on the same APK so all clients agree on the adult, pump and escort states.
+**Moving to 1.4.0** requires an update on every headset. An existing 1.3.0 Windows server can stay in place. If the PC runs 1.2 or earlier, close that server and extract the new ZIP to a fresh folder. Keep everyone on the same APK so all clients agree on the adult, pump and escort states.
 
 The game’s **Updates → Check / Download** button checks GitHub when pressed. If a later stable release contains **HollowAcre.apk**, press again to open its download link. Installation depends on Horizon OS permissions. Downloading an APK alone may leave it in the browser’s downloads. Use the USB instructions above if required.
 

@@ -6,8 +6,8 @@ using static HollowAcre.Art;
 using static HollowAcre.Letter;
 
 namespace HollowAcre {
-public enum Page { Hidden, Hub, Squad, Join, Gear, Manual, Fit, About, Field, End, Abort }
-public class Panel {
+public enum Page { Hidden, Hub, Squad, Join, Gear, Manual, Fit, About, Field, End, Abort, Archive }
+public partial class Panel {
     const string Paper="e9e8d6",Teal="bdc9ae",Pale="ceceba",Fade="a7aa9a",Orange="dbba80",Charcoal="151711",Smog="32362e";
     sealed class Target {
         public string key;public Vector2 pos,size;public Transform t;
@@ -105,7 +105,7 @@ public class Panel {
             int h=(int)page+19*(int)w.phase;
             void Mix(int value)=>h=h*31+value;
             Mix(net.Connected?1:0);Mix(net.Connecting?1:0);Mix(net.LocalId);Mix(net.HostId);
-            Mix(kit.weapon);Mix(kit.onGround?1:0);Mix(w.blackout?1:0);Mix(w.ice);Mix(w.deep?1:0);Mix(w.aided);Mix(w.boarded);
+            Mix(w.decoded);Mix(kit.weapon);Mix(kit.onGround?1:0);Mix(w.blackout?1:0);Mix(w.ice);Mix(w.deep?1:0);Mix(w.aided);Mix(w.boarded);
             if(net.Connected&&page!=Page.Join){
                 for(int i=0;i<4;i++){
                     var p=net.Peers[i];
@@ -123,6 +123,7 @@ public class Panel {
         face=Node("Page "+page,holder);
         terminal.Signal(net.Connected);
         switch(page){
+        case Page.Archive:ArchivePage();break;
         case Page.Hub:
             T(-.751f,.399f,"MOBILE TASK FORCE     RECOVERY 09",.0218f,Teal,false);
             T(.749f,.399f,"FIELD TERMINAL    /    V"+Application.version,.02f,Fade,false,TextAnchor.MiddleRight);
@@ -130,7 +131,8 @@ public class Panel {
             Crest(-.589f,.135f,.311f);
             T(-.342f,.209f,"HOLLOW ACRE",.114f);
             T(-.33f,.092f,"SCP-3199     /     SCP-098",.026f,Orange,false);
-            T(-.735f,-.074f,"Two operations. Choose a site before the briefing.",.0237f,Pale,false);
+            T(-.735f,-.069f,"Choose a site before the briefing.",.0237f,Pale,false);
+            Add("archive","FIELD TAPES    "+FieldArchive.Count+" / 6",.508f,-.066f,.482f,.081f,false,.028f);
             Add("solo","PLAY SOLO",-.496f,-.194f,.493f,.123f,true,.046f);
             Add("join","JOIN A SQUAD",.037f,-.194f,.528f,.123f,false,.043f);
             Add("fit",pilot.calibrated?"BODY FIT":"FIT FIRST",.539f,-.194f,.42f,.123f,!pilot.calibrated,.042f);
@@ -169,7 +171,8 @@ public class Panel {
             Add("gear",kit.weapon>0?GunView.Names[kit.weapon]:"CHOOSE WEAPON",.467f,.078f,.557f,.113f,false,.039f);
             Add("fit","BODY FIT",.328f,-.057f,.276f,.096f);
             Add("guide","CONTROLS",.618f,-.057f,.263f,.096f);
-            Add(kit.onGround?"recover":"hide",kit.onGround?"RECOVER WEAPON":"WALK THE ARMORY",.468f,-.182f,.559f,.103f);
+            Add(kit.onGround?"recover":"hide",kit.onGround?"RETURN GUN":"EXPLORE",.328f,-.18f,.276f,.099f,false,.0302f);
+            Add("archive","TAPES   "+FieldArchive.Count+"/6",.618f,-.18f,.263f,.099f,false,.0302f);
             bool lead=!net.Connected||net.IsHost&&net.AllReady;
             bool isReady=net.Connected&&net.Peers[net.LocalId].Ready;
             Add(lead?"deploy":"ready",lead?"BEGIN BRIEFING":isReady?"CANCEL READY":"READY UP",-.31f,-.352f,.872f,.12f,true,.045f);
@@ -196,14 +199,14 @@ public class Panel {
             Back();Footer();break;
         case Page.Manual:
             Header("CONTROLS","TOUCH CONTROLLERS");
-            string[] controls={"Move / run","Turn","Headlamp","Use / aid","Pick up","Stow","Fire","Support","Release mag","Draw mag","Load","Chamber"};
-            string[] input={"Left stick / click","Right stick","B","Press switch / hold X","Hold either grip","Let go at right hip","Trigger on gun hand","Grip fore-end","A or pull it free","Grip one on vest","Push into mag well","Pull slide or handle"};
-            for(int i=0;i<12;i++){
-                float x=i>=6?.033f:-.743f;float y=.161f-.076f*(i%6);
+            string[] controls={"Move / run","Turn","Headlamp","Use / aid","Pick up","Stow","Fire","Support","Release mag","Draw mag","Load","Chamber","Flare","Mark / copy"};
+            string[] input={"Left stick / click","Right stick","B","Press switch / hold X","Hold either grip","Let go at right hip","Trigger on gun hand","Grip fore-end","A or pull it free","Grip one on vest","Push into mag well","Pull slide or handle","Grip hip / trigger","Click right stick"};
+            for(int i=0;i<14;i++){
+                float x=i==12||i<6?-.743f:.033f;float y=.164f-.0648f*(i>=12?6:i%6);
                 T(x,y,controls[i],.031f,Teal);
                 T(x+.228f,y,input[i],.0227f,Paper,false);
             }
-            T(-.742f,-.294f,"Release to drop. Let go of the action to chamber. Click your gun-hand stick for bolt release.",.0179f,Orange,false);
+            T(-.742f,-.294f,"Release lit flare to throw. Left hip for flares. Gun-hand stick releases a locked bolt.",.0179f,Orange,false);
             Add("instructions",pilot.tips?"TIPS  ON":"TIPS  OFF",-.588f,-.385f,.31f,.083f,false,.03f);
             Add("subtitles",pilot.captions?"CAPTIONS  ON":"CAPTIONS  OFF",-.24f,-.385f,.355f,.083f,false,.03f);
             Add("turning",pilot.turnStyle==2?"SMOOTH TURN":pilot.turnStyle==1?"SNAP  45°":"SNAP  30°",.169f,-.385f,.413f,.083f,false,.03f);
@@ -250,7 +253,7 @@ public class Panel {
             T(.152f,-.052f,"Y    Resume",.024f,Pale,false);
             if(kit.onGround&&w.health[net.Connected?net.LocalId:0]>0)
                 Add("recover","RETURN GUN TO HIP",.423f,-.163f,.577f,.085f,false,.031f);
-            T(-.731f,-.183f,"Mission still active",.023f,Orange,false);
+            T(-.731f,-.183f,w.decoded<0?"TAPE   /   "+FieldArchive.Places[w.tape]:"TAPE IN HAND   /   EXTRACT",.023f,Orange,false);
             Add("hide","RESUME",-.487f,-.342f,.517f,.119f,true,.041f);
             Add("guide","CONTROLS",.015f,-.342f,.418f,.119f);
             Add("abort","LEAVE MISSION",.501f,-.342f,.489f,.119f);Footer();break;
@@ -269,13 +272,14 @@ public class Panel {
             T(-.744f,.024f,"ROUNDS      "+w.fired[id]+(w.deep?"        CRABS      ":"        KILLS      ")+w.kills[id]+"        REVIVES      "+w.saved[id],.024f,Pale,false);
             if(w.phase==Phase.Success){
                 string status=ServiceRecord.Route(w);
-                if(w.deep)status+="    /    PUMP VENTS   "+w.vents;
+                if(w.deep)status+="    /    VENTS   "+w.vents+"    QUIET   "+Mission.Bits(w.balanced)+"/2";
                 else status+="    /    FROZEN   "+w.securedEggs+"    HATCHED   "+w.escapedEggs;
                 T(-.744f,-.059f,status,.024f,Paper,false);
                 if(record.routeSeconds>0)
                     T(.744f,-.059f,(record.routeImproved?"NEW ROUTE BEST    ":"ROUTE BEST    ")+Mission.Format(record.routeSeconds),.0214f,Teal,false,TextAnchor.MiddleRight);
             }
-            T(-.744f,-.145f,ServiceRecord.Advice(w),.0217f,Orange,false);
+            T(-.744f,-.131f,ServiceRecord.Advice(w),.0217f,Orange,false);
+            T(-.744f,-.19f,w.decoded<0?"TAPE LEFT AT "+FieldArchive.Places[w.tape]:w.phase==Phase.Success?"ARCHIVED    /    "+FieldArchive.Titles[w.tape]+"       "+FieldArchive.Count+" / 6":"RECORDER LOST WITH TEAM",.0205f,Teal,false);
             if(!net.Connected||net.IsHost)Add("return","REGROUP AT ARMORY",-.369f,-.304f,.758f,.142f,true,.047f);
             else T(-.744f,-.304f,"Waiting for the squad lead",.033f,Teal);
             if(net.Connected)Add("leave","LEAVE ROOM",.466f,-.304f,.552f,.142f);

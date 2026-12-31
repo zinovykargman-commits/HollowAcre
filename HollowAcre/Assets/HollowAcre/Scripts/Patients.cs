@@ -4,6 +4,7 @@ using static HollowAcre.Art;
 
 namespace HollowAcre {
 public partial class Operation {
+    float lastStartle=-100;
     ShiftRadio shiftRadio;
     readonly PumpWorker[] shift=new PumpWorker[2];
     partial void PatientStart(){
@@ -26,7 +27,7 @@ public partial class Operation {
             var man=shift[j];
             man.talking=shiftRadio.SpeakingAt(j);
             bool covered=false;
-            if(world.Waiting(j)&&world.Here(guide)){
+            if((world.Waiting(j)||world.time-world.followAt[j]<2)&&world.Here(guide)){
                 var arm=man.GuideShoulder;
                 covered=(team[guide].left-arm).sqrMagnitude<.097f||(team[guide].right-arm).sqrMagnitude<.097f;
             }
@@ -38,6 +39,14 @@ public partial class Operation {
                 if(d<8)drain.Wake(man.position,.63f);
             }
             if(!shiftRadio.speaking&&man.exhale&&d<7.5f)sound.Play(j==0?"respirator0":"respirator1",man.face.position,.241f,j==0?.87f:1.07f,8);
+        }
+        if(world.exposed>=0&&world.exposedAt!=lastStartle){
+            lastStartle=world.exposedAt;
+            if(world.time-lastStartle<.418f){
+                var p=world.beings[world.exposed].pos;
+                sound.Play("surgeonGill",p+Vector3.up*.32f,.681f,1.102f,17);
+                drain.Wake(p,.74f);
+            }
         }
         shiftRadio.Tick(world,shift,pilot.p.head,dt,sound.LastSight||world.health[Slot]<=0);
     }
@@ -279,7 +288,14 @@ public sealed class PumpWorker {
         float stop=hush*(1-protect)*(1-SmoothStep(0,1,InverseLerp(1.077f,1.724f,held)));
         var reply=coat.TransformPoint(.357f,.484f+.034f*Sin(PI*stop),.325f);
         rightHand=Vector3.Lerp(rightHand,reply,stop);
-        float reaching=Max(Max(hail,protect*(1-offer)),stop);
+        // A quiet recall gets a deliberate hand to the chest. No nod or
+        // sudden head turn. Never reach through a guide still gripping us.
+        float since=w.time-w.followAt[j];
+        float copy=w.Following(j)&&!w.Waiting(j)&&w.followAt[j]>=0&&!shoulderCovered?
+            SmoothStep(0,1,InverseLerp(.38f,.827f,since))*(1-SmoothStep(0,1,InverseLerp(1.127f,1.769f,since)))*(1-protect):0;
+        var confirm=coat.TransformPoint(.129f,.357f,.226f+.07f*Sin(PI*copy));
+        rightHand=Vector3.Lerp(rightHand,confirm,copy);
+        float reaching=Max(Max(hail,protect*(1-offer)),Max(stop,copy));
         brace=Vector3.Lerp(brace,rightHand,reaching)+(right*.094f+forward*.048f)*Sin(reaching*PI);
         for(int i=0;i<2;i++){
             float s=i*2-1;
@@ -292,6 +308,7 @@ public sealed class PumpWorker {
             hand[i].SetPositionAndRotation(wrist,rot*Quaternion.Euler(i==0?-9:16,i==0?32:-53,0));
             if(i==1&&reaching>0)hand[i].rotation=Quaternion.Slerp(hand[i].rotation,q*Quaternion.Euler(-156+duck*39,-19,22+duck*37),reaching);
             if(i==1&&stop>0)hand[i].rotation=Quaternion.Slerp(hand[i].rotation,q*Quaternion.Euler(-172,-5,15),stop);
+            if(i==1&&copy>0)hand[i].rotation=Quaternion.Slerp(hand[i].rotation,q*Quaternion.Euler(-125,61,-47),copy);
             hand[i].localScale=Vector3.one*build;
         }
     }

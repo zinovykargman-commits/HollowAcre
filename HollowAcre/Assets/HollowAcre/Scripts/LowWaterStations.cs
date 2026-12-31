@@ -39,15 +39,28 @@ public sealed partial class LowWater {
                 stroke+=.37f*relief[k];
                 demand*=k==0?Lerp(.26f,1,recharge[k])*(1-.391f*crossFeed[k]):Lerp(1.15f,1,recharge[k])*(1+.173f*crossFeed[k]);
             }
+            int stage=priming[k];
+            if(!active){
+                if(stage==1)demand=.879f+.084f*Sin(clock*19.4f);
+                else if(stage==2){demand=.51f+.63f*(goal-.742f);stroke=Clamp01((goal-.742f)*19);}
+                else if(stage==3)demand=.987f;
+                else demand+=goal*2.69f;
+                if(stage==1)stroke*=1-eased[k];
+            }
             control.load=restart?demand:MoveTowards(control.load,demand,dt*(active?(k==0?1.717f:4.213f):1.314f));
             MeterMotion(k,clock,dt,restart);
             control.travel=restart?stroke:MoveTowards(control.travel,stroke,dt*6.88f);
             control.stem.localPosition=Pumps[k]+Z*(.035f+control.travel*.032f);
             var angle=225-270*control.load+(active?1.61f*Sin(24.73f*clock+k)+.87f*Sin(33.35f*clock-2*k):.94f*Sin(clock*1.54f));
             control.needle.localRotation=Quaternion.AngleAxis(angle,Z);
-            float strength=active?2+recharge[k]+relief[k]*2:goal;
+            float pulse=.5f+.5f*Sin(clock*12.96f);
+            float strength=active?2+recharge[k]+relief[k]*2:goal+stage*6+(stage==1?pulse:0);
             if(Abs(strength-control.remember)>.009f||restart){
                 control.remember=strength;
+                if(stage!=0){
+                    var cue=stage==1?Color.Lerp(overload,Hex("ffe5a9"),pulse):stage==2?running:overload;
+                    Paint(control.ring,cue);Paint(control.beacon,cue);continue;
+                }
                 Paint(control.ring,active?Color.Lerp(amber,green,Clamp01(recharge[k]-relief[k])):Color.Lerp(amber,Hex("ffe697"),goal));
                 Paint(control.beacon,active?green:Color.Lerp(unlit,amber,goal));
             }
@@ -107,6 +120,16 @@ public sealed partial class LowWater {
         // The pressure and current needles follow the same starter as the
         // large discharge gauge in the pump hall.
         var hub=GaugeCase(panel+P(-.372f,.169f,-.088f),X,.159f,id!=0);
+        // Enamel sectors on the glass. The small brass end stops frame
+        // the relief range, and the right edge is overpressure red.
+        for(int step=0;step<11;step++){
+            float a=(32.5f-step*6.8f)*Deg2Rad;
+            var radial=P(Cos(a),Sin(a),0);
+            var at=hub+radial*.142f+Z*.0028f;
+            string ink=step==0||step==10?"533422":step<9?"ce7726":"8e271a";
+            var width=step==0||step==10?.018f:.011f;
+            yard.BoxQ(at,P(width,.0178f,.002f),Quaternion.AngleAxis(a*Rad2Deg,Z),ink,Wall,rough:.589f);
+        }
         unit.needle=Node("Ammeter / spindle "+id,root,hub);
         Solid(unit.needle,"Counterweight",X*.046f,P(.159f,.011f,.004f),"632718",.61f);
         GaugeCase(panel+P(.392f,.148f,-.065f),X,.112f,id==0,id==0?.074f:.861f,id+2);

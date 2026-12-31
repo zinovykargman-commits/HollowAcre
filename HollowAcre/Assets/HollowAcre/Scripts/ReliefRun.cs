@@ -14,6 +14,11 @@ public partial class Operation {
     IEnumerator ReliefRun(bool rushes){
         const int width=1280,height=720,rate=30,frames=22*rate;
         const float dt=1f/(rate*2);
+        bool answer=Array.IndexOf(Environment.GetCommandLineArgs(),"-answer")>=0;
+        bool ignore=Array.IndexOf(Environment.GetCommandLineArgs(),"-ignore")>=0;
+        bool placed=false,caught=false,alarmHeard=false;
+        float copyTime=-50,stunTime=-50;
+        Vector3 bearing=Vector3.zero;
         var oldPhysics=Physics.simulationMode;
         Physics.simulationMode=SimulationMode.Script;
         QualitySettings.vSyncCount=0; Application.targetFrameRate=-1;
@@ -68,7 +73,7 @@ public partial class Operation {
                 float kneel=Band(t,3.43f,4.71f,8.021f,9.44f);
                 float open=Band(t,4.531f,5.071f,7.753f,8.074f);
                 float pause=Band(t,9.717f,10.213f,10.977f,11.47f);
-                float clear=Band(t,11.319f,14.14f,14.778f,17.432f);
+                float clear=answer?.63f*Band(t,11.419f,12.994f,15.816f,17.438f):Band(t,11.319f,14.14f,14.778f,17.432f);
                 float call=Band(t,17.237f,17.716f,18.485f,19.036f);
                 float retreat=EaseAt(t,18.76f,22.45f);
                 var route=patient+At(.64f-.535f*approach+.136f*kneel+.63f*clear-.163f*retreat,0,
@@ -80,6 +85,28 @@ public partial class Operation {
                 var face=man.position+Y*(.922f+.471f*EaseAt(t,7.741f,9.265f));
                 var forward=Vector3.Lerp(face,man.Wound+Y*.074f,examine);
                 forward+=X*(.355f*clear-.183f*retreat)+Y*(-.26f*clear-.235f*retreat);
+                if(answer&&waiting>0&&t-waiting>1.071f&&!placed){
+                    placed=true;
+                    // Seed one live listener beyond the worker after the order.
+                    // Its choice, voice, gaze response, wake and attack use play code.
+                    for(int probe=0;probe<30;probe++){
+                        float a=(probe%2==0?1:-1)*(1.391f+(probe/2)*.081f);
+                        var mark=patient+new Vector3(Sin(a),0,Cos(a))*4.44f;
+                        var directionToCrab=mark+Y*.38f-at;
+                        if(Vector3.Dot(view*Z,directionToCrab.normalized)>.528f)continue;
+                        if(!RouteGrid.Clear(patient,mark,.36f)||Physics.CheckSphere(mark+Y*.371f,.362f,Walls))continue;
+                        if(Physics.Linecast(at,mark+Y*.33f,Walls)||Physics.Linecast(mark+Y*.36f,patient+Y*1.24f,Walls))continue;
+                        var c=world.beings[0];c.hp=2;c.pos=mark;c.Enter(BehaviourState.Listen);
+                        c.yaw=Atan2(at.x-mark.x,at.z-mark.z)*Rad2Deg;c.victim=-1;c.gaze=at;
+                        bearing=mark+Y*.367f;Debug.Log($"HA_MIMIC mark={mark} from={at} t={t:F2}");
+                        break;
+                    }
+                }
+                if(answer&&!ignore&&alarmHeard){
+                    float faceCrab=Band(t,copyTime+1.204f,copyTime+2.383f,copyTime+3.074f,copyTime+4.519f);
+                    if(caught)bearing=Vector3.Lerp(bearing,world.beings[0].pos+Y*.341f,Damp(5,dt));
+                    forward=Vector3.Lerp(forward,bearing,faceCrab);
+                }
                 Vector3 demand=forward-at;
                 float yawGoal=Atan2(demand.x,demand.z)*Rad2Deg;
                 float pitchGoal=-Atan2(demand.y,Max(.173f,Flat(demand).magnitude))*Rad2Deg;
@@ -109,7 +136,9 @@ public partial class Operation {
                 pilot.l.aim=pilot.l.pose.rotation;pilot.l.first=false;
                 pilot.l.squeeze=(step>5&&free<.004f)||(reaching>.969f)?1:0;
                 if(reaching>.969f)armReach=Max(armReach,Vector3.Distance(at,wristAt));
-                Sim(1,dt);ui.Hide();Physics.SyncTransforms();Physics.Simulate(dt);
+                Sim(1,dt);if(!answer||t<11.81f||t>16.62f)ui.Hide();Physics.SyncTransforms();Physics.Simulate(dt);
+                if(world.listener==0&&!alarmHeard){copyTime=t;alarmHeard=true;Debug.Log($"HA_MIMIC start={t:F2} words={shiftRadio.words}");}
+                if(world.exposed==0&&!caught){stunTime=t;caught=true;Debug.Log($"HA_MIMIC found={t:F2} pos={world.beings[0].pos}");}
                 if(touchingHand==0)contacts++;
                 if(dressed<0&&world.Following(0)){dressed=t;approached=man.Buckled;}
                 if(waiting<0&&world.Waiting(0)){waiting=t;holdAt=man.position;}
@@ -154,6 +183,10 @@ public partial class Operation {
         if(graphics){graphics.Release();Destroy(graphics);Destroy(image);}
         Physics.simulationMode=oldPhysics;
         if(soundPass)File.WriteAllText(Path.Combine(destination,"spillrun.info"),$"{width} {height} {rate} {frames} {config.sampleRate} {channels} {samples}");
+        if(answer){
+            Check(placed&&alarmHeard,"crab answers the quiet hand");
+            Check(ignore?!caught:caught&&stunTime-copyTime>.44f,"lamp only breaks an active call");
+        }
         Check(approached&&dressed>7&&dressed<8,"pressure wrap closes while crouched");
         Check(waiting>10&&waiting<11&&back-waiting>6,"separate shoulder contact, worker holds position");
         Check(resumed&&back<18.7f&&GroundDistance(holdAt,man.position)>2.48f,"second shoulder contact resumes escort");

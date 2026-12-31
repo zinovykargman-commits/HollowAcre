@@ -13,6 +13,7 @@ Shader "Acre/Brush"
             #pragma target 3.5
             #pragma multi_compile_instancing
             #include "UnityCG.cginc"
+ #include "Signal.cginc"
  #include "BeamCut.cginc"
             sampler2D _MainTex, _Tissue, _Occluders;
             float4 _EyeLamp, _LampAxis, _LampRight, _ShotPosition, _Emergency;
@@ -98,6 +99,7 @@ Shader "Acre/Brush"
                 half flash=min(2.8,_ShotPosition.w/(.11+dot(shot,shot)));
                 half3 color=pigment.rgb*i.ink*(i.light.rgb+half3(.98,.955,.865)*lamp+half3(1,.42,.118)*flash);
                 float dist=distance(_WorldSpaceCameraPos,i.w);
+                color+=pigment.rgb*i.ink*SignalIrradiance(i.w,i.normal);
                 half fog=(1.-exp2(-max(0.,dist-2.)*_Haze.w*(1.39-.52*saturate(i.w.y*.31))));
                 fog*=i.w.z<-60.?.078:1.;
                 fog=saturate(fog*(.67+.48*smoothstep(12.,44.,dist)));

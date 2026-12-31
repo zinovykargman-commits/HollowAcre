@@ -74,6 +74,7 @@ public partial class Operation {
     void CreatureCue(int i,Creature b,Specimen f,bool changed){
         if(b.Alive&&b.state!=BehaviourState.Contained)b.SampleHitPose(f);
         if(world.phase!=Phase.Field||DeathPending)return;
+        GroundCue(i,b,f,changed);
         Vector3 origin=f.Mouth;
         if(i==0)signals.Witness(world,team,Slot,origin);
         if(changed&&(events[i]!=-1||b.state==BehaviourState.Emerging)){

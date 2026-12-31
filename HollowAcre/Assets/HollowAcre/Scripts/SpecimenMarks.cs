@@ -2,8 +2,8 @@ using UnityEngine;
 
 namespace HollowAcre {
 public sealed partial class Specimen {
-    // A sparse bind-space cloud only runs on a confirmed hit. No mesh
-    // readbacks, temporary colliders or renderer instances in the field.
+    // Use a coarse surface for glancing misses and the evidence seal.
+    // Actual entry marks come from a ray against the posed triangles.
     struct SkinPoint {
         public Vector3 rest;
         public int bone;
@@ -22,6 +22,7 @@ public sealed partial class Specimen {
         if(surface!=null)return;
         var skin=MeshFile.Read("Art/Specimen")["Skin"];
         var shape=skin.mesh.vertices;
+        BuildSkinIndex(skin.mesh.triangles,skin.weights,shape,skin.center,joints.Length);
         var bind=skin.mesh.bindposes;
         centers=new Vector3[bind.Length];
         for(int j=0;j<bind.Length;j++)centers[j]=skin.center-bind[j].MultiplyPoint3x4(Vector3.zero);
@@ -29,7 +30,7 @@ public sealed partial class Specimen {
         surface=new SkinPoint[(shape.Length+stride-1)/stride];
         for(int k=0;k<surface.Length;k++){
             int v=k*stride;
-            surface[k]=new SkinPoint{rest=shape[v]+skin.center,bone=skin.weights[v].boneIndex0};
+            surface[k]=new SkinPoint{rest=shape[v],bone=skin.weights[v].boneIndex0};
         }
     }
     void ClearMarks(){
@@ -40,6 +41,8 @@ public sealed partial class Specimen {
     }
     public void Stain(Vector3 point,Vector3 direction,bool skull){
         Vector3 nearEntry=point-direction*(.083f*scale);
+        bool exact=CutPoint(point,direction,out var q);
+        if(!exact){
         for(int j=0;j<joints.Length;j++)lookup[j]=joints[j].InverseTransformPoint(nearEntry)+centers[j];
         int index=-1;float best=1.28f;
         for(int s=0;s<surface.Length;s++){
@@ -47,14 +50,15 @@ public sealed partial class Specimen {
             if(sq<best){best=sq;index=s;}
         }
         if(index<0)return;
-        var q=surface[index].rest;
+        q=surface[index].rest;
+        }
         int use=-1;
         for(int k=0;k<3;k++){
-            if(wounds[k].w>0&&((Vector3)wounds[k]-q).sqrMagnitude<.015f){use=k;break;}
+            if(wounds[k].w>0&&((Vector3)wounds[k]-q).sqrMagnitude<.00321f){use=k;break;}
         }
-        float size=skull?.072f:.101f;
+        float size=skull?.047f:.0605f;
         if(use<0)use=nextWound++%3;
-        else size=Mathf.Min(skull?.114f:.171f,Mathf.Sqrt(1/wounds[use].w)+.011f);
+        else size=Mathf.Min(skull?.068f:.092f,Mathf.Sqrt(1/wounds[use].w)+.007f);
         wounds[use]=new Vector4(q.x,q.y,q.z,1/(size*size));
         marks.SetVector(SplashA,wounds[0]);marks.SetVector(SplashB,wounds[1]);marks.SetVector(SplashC,wounds[2]);
         model.skin.SetPropertyBlock(marks);distanceSkin.SetPropertyBlock(marks);

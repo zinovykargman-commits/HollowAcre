@@ -18,7 +18,7 @@ public sealed class Glove {
     static readonly float[] tip={116,149,151,146};
     readonly float[] filtered={0,0,0,0,0};
     bool first=true;
-    float pressed,holding,rest,mag,empty,slide,service;
+    float pressed,holding,rest,mag,empty,slide,service,tube;
     public Glove(Transform hand,bool left){
         side=left?-1:1;
         model=MeshFile.Read(left?"Art/GloveL":"Art/GloveR").Spawn(hand,Art.fabric);
@@ -47,15 +47,16 @@ public sealed class Glove {
         joint[j,1].localRotation=Quaternion.Inverse(q)*r;
         joint[j,2].localRotation=Quaternion.Inverse(r)*t;
     }
-    public void Pose(in PlayerPose p,bool main,bool secondary,float squeeze,float trigger,float dt){
+    public void Pose(in PlayerPose p,bool main,bool secondary,float squeeze,float trigger,float dt,bool signal=false){
         float quick=first?1:Art.Damp(43,dt);
         void Latch(ref float value,bool set){value=Lerp(value,set?1:0,quick);}
+        Latch(ref tube,signal);
         Latch(ref holding,main);
         Latch(ref rest,secondary&&(p.flags&Suit.Support)!=0);
         Latch(ref mag,secondary&&(p.flags&(Suit.Held|Suit.Withdraw))!=0);
         Latch(ref slide,secondary&&(p.flags&Suit.Racking)!=0);
         Latch(ref service,p.gun==1);
-        Latch(ref empty,!main&&!secondary);
+        Latch(ref empty,!main&&!secondary&&!signal);
         pressed=Lerp(pressed,trigger,first?1:Art.Damp(49,dt));
         float wide=(1-service)*(.83f*mag+.56f*rest)+.34f*slide;
         for(int j=0;j<4;j++){
@@ -89,15 +90,21 @@ public sealed class Glove {
                 a-=10*stadium;b-=14*stadium;
                 c-=12*stadium;
             }
+            // Grip is centred just inside the knuckles. The distal pads
+            // turn around the tube instead of crossing through its axis.
+            a=Lerp(a,j==0?35.8f:j==1?36.1f:j==2?33.3f:21.9f,tube);
+            b=Lerp(b,j==0?93.8f:j==1?92.4f:j==2?86.2f:66.6f,tube);
+            c=Lerp(c,j==0?143.9f:j==1?146.8f:j==2?138.6f:117.3f,tube);
+            pitch=Lerp(pitch,j==0?3:j==3?-.6f:1.4f,tube);
             Curl(j,a,b,c,pitch,(j==0?.7f:-1.6f)*grip,1.8f*empty);
         }
         float thumb=filtered[4]=Lerp(filtered[4],Max(squeeze,Max(holding,Max(slide,Max(mag,rest)))),first?1:Art.Damp(27,dt));
         float bend=SmoothStep(0,1,thumb);
-        float oppose=Unit(holding+mag+slide+rest);
+        float oppose=Unit(holding+mag+slide+rest+tube);
         float tilt=Lerp(-36,-27,bend)+8*mag+8*rest;
         var baseQ=Quaternion.Euler(tilt,-side*Lerp(46,75,bend),side*17);
         var middleQ=Quaternion.Euler(Lerp(-19,-5,bend)+12*empty*bend,-side*Lerp(11,28,bend),side*8);
-        var endQ=Quaternion.Euler(Lerp(-7,1,bend)+36*empty*bend,side*(10*oppose+15*bend-11),0);
+        var endQ=Quaternion.Euler(Lerp(-7,1,bend)+36*empty*bend,side*(10*oppose+15*bend-11-12*tube),0);
         joint[4,0].localRotation=baseQ;
         joint[4,1].localRotation=Quaternion.Inverse(baseQ)*middleQ;
         joint[4,2].localRotation=Quaternion.Inverse(middleQ)*endQ;

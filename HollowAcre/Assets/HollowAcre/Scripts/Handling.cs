@@ -205,7 +205,7 @@ public sealed partial class Sidearm {
             if(near&&!holsterReady&&readyTime>.18f)primary.Pulse(.14f,.027f);
             holsterReady=near;
             if(!primary.grab){
-                bool pass=other.tracked&&other.grab&&(held==Hold.Free||held==Hold.Guard)&&
+                bool pass=!other.reserved&&other.tracked&&other.grab&&(held==Hold.Free||held==Hold.Guard)&&
                     Vector3.Distance(other.pose.position,view.root.position)<.135f;
                 if(pass){
                     CancelGrip();Draw(!leftHanded);
@@ -222,7 +222,7 @@ public sealed partial class Sidearm {
         int hover=-1;float closest=atBelt?.189f:.159f;
         for(int i=0;i<2;i++){
             var hand=i==0?driver.l:driver.r;
-            if(!hand.tracked)continue;
+            if(!hand.tracked||hand.reserved)continue;
             var pt=hand.pose.position;
             float d=Vector3.Distance(pt,handle);
             if(onGround){
@@ -268,7 +268,7 @@ public sealed partial class Sidearm {
         }
         if(leftHanded){p.left=v.root.position;p.leftRot=v.root.rotation;}
         else {p.right=v.root.position;p.rightRot=v.root.rotation;}
-        if(suspended||!active||!off.tracked){
+        if(suspended||!active||!off.tracked||off.reserved){
             if(held!=Hold.Free)CancelGrip();
             // A working primary hand can still fire or release the magazine on its own.
             if(active&&!suspended&&driver.r.pressed1)Eject();

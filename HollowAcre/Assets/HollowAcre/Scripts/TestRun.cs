@@ -19,6 +19,11 @@ public partial class Operation {
         pilot.simulated=pilot.live=pilot.l.tracked=pilot.r.tracked=true;
         pilot.height=1.68f;pilot.p.height=1.68f;
         pilot.rawHead=Y*1.68f;pilot.Warp(Plan.Base);resetPose();
+        if(Array.IndexOf(args,"-windrun")>=0){StartCoroutine(WindTake(Array.IndexOf(args,"-rushes")>=0));return;}
+        if(Array.IndexOf(args,"-wardrun")>=0){StartCoroutine(WardTake(Array.IndexOf(args,"-rushes")>=0));return;}
+        if(Array.IndexOf(args,"-fuserun")>=0){StartCoroutine(HotTake(Array.IndexOf(args,"-rushes")>=0,Array.IndexOf(args,"-wet")>=0));return;}
+        if(Array.IndexOf(args,"-noteproof")>=0){StartCoroutine(NoteProof());return;}
+        if(Array.IndexOf(args,"-signalproof")>=0){StartCoroutine(SignalProof());return;}
         if(Array.IndexOf(args,"-depthproof")>=0){StartCoroutine(DepthProof());return;}
         if(Array.IndexOf(args,"-paddockrun")>=0){StartCoroutine(PaddockRun(Array.IndexOf(args,"-rushes")>=0));return;}
         if(Array.IndexOf(args,"-fluidproof")>=0){StartCoroutine(FluidProof());return;}

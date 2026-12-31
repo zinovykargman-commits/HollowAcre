@@ -59,6 +59,21 @@ namespace HollowAcre.Net
             transport=new ClientTransport(endpoint,Wire.Callsign(name));
         }
 
+        // Detach immediately, but give an intentional leader departure the
+        // same send ordering as a normal mission update. Connection errors
+        // use Disconnect directly and never try to drain the failed socket.
+        public void LeaveWithWorld(string snapshot)
+        {
+            if(IsHost && PlayerCount>1 && !String.IsNullOrEmpty(snapshot))
+            {
+                PublishWorld(snapshot);
+                var old=transport;
+                transport=null;
+                old.CloseAfterDrain();
+            }
+            Disconnect();
+        }
+
         public void Disconnect()
         {
             var old=transport; transport=null;
